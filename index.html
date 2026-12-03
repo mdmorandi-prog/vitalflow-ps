@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 
 <body>
@@ -102,64 +102,57 @@
 
       <div class="header-controls">
         <div class="period-badge" id="periodBadge">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2" />
             <path d="M16 2v4M8 2v4M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
           Sem dados
         </div>
 
-        <select id="filterMonth" class="filter-select">
-          <option value="all">Todos os Meses</option>
-        </select>
-        <select id="filterSpecialty" class="filter-select">
-          <option value="all">Todas as Especialidades</option>
-        </select>
-
-        <!-- Multi-CSV Upload buttons -->
-        <div class="upload-group">
-          <button id="btnUploadCurrent" class="btn-upload-header btn-upload-current"
-            title="Carregar dados do período atual">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+        <!-- Dropdown Base CSV + Limpar -->
+        <div class="data-menu-wrap upload-group" id="dataMenuWrap">
+          <button id="btnDataMenu" class="btn-upload-header btn-upload-current" type="button"
+            aria-haspopup="menu" aria-expanded="false" title="Gerenciar bases CSV">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span class="btn-txt">Atual</span> <span id="currentLoadedLabel" class="file-label"></span>
-          </button>
-          <button id="btnUploadBase" class="btn-upload-header btn-upload-base"
-            title="Carregar ano base para comparação">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <span class="btn-txt">Base CSV</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span class="btn-txt">Ano Base</span> <span id="baseLoadedLabel" class="file-label"></span>
           </button>
+          <div id="dataMenuDropdown" class="data-menu-dropdown hidden" role="menu" aria-labelledby="btnDataMenu">
+            <button id="btnUploadCurrent" class="data-menu-item" role="menuitem" type="button">
+              <span>Carregar Período Atual</span>
+              <span id="currentLoadedLabel" class="file-label"></span>
+            </button>
+            <button id="btnUploadBase" class="data-menu-item" role="menuitem" type="button">
+              <span>Carregar Ano Base</span>
+              <span id="baseLoadedLabel" class="file-label"></span>
+            </button>
+            <div class="data-menu-sep"></div>
+            <button id="btnClearDB" class="data-menu-item data-menu-danger" role="menuitem" type="button" style="display: none;">
+              <span>Limpar Banco de Dados</span>
+            </button>
+          </div>
         </div>
 
         <div class="actions-group">
-          <button id="btnSimulator" class="btn-action btn-sim" title="Simular Metas" disabled>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <button id="btnSimulator" class="btn-action btn-sim" title="Simular cenários" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span class="btn-txt">Simulador</span>
           </button>
-          <button id="btnExportPDF" class="btn-action btn-pdf" title="Exportar Relatório" disabled>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <button id="btnExportPDF" class="btn-action btn-pdf" title="Exportar Relatório A4" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
                 d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span class="btn-txt">PDF</span>
-          </button>
-          <button id="btnClearDB" class="btn-action btn-clear-db" title="Limpar todos os dados salvos"
-            style="display: none;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M19 7l-.867 12.142A2 2 0 0 1 16.138 21H7.862a2 2 0 0 1-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v3M4 7h16"
-                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span class="btn-txt">Limpar</span>
+            <span class="btn-txt">Exportar PDF</span>
           </button>
         </div>
 
@@ -173,8 +166,8 @@
             <span class="user-role-text" id="userRole">—</span>
           </div>
         </div>
-        <button id="btnLogout" class="btn-logout" title="Sair">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <button id="btnLogout" class="btn-logout" title="Sair do sistema" aria-label="Sair do sistema">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -221,23 +214,42 @@
       <!-- DASHBOARD CONTENT -->
       <div id="dashboardContent" class="hidden">
 
-        <!-- DATA INFO BAR -->
-        <div class="data-info-bar">
-          <span id="dataInfo">Carregando...</span>
-          <div class="info-bar-right">
-            <select id="convenioFilter" class="filter-select" onchange="handleConvenioFilterChange()">
+        <!-- WORKSPACE STICKY BAR (Abas + Filtros Unificados) -->
+        <div class="workspace-bar">
+          <div class="workspace-tabs-row">
+            <nav class="view-tabs" role="tablist" aria-label="Navegação por áreas do painel">
+              <button type="button" role="tab" aria-selected="true" class="view-tab active" data-tab="overview">Visão Geral</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="flow">Fluxo &amp; Setores</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="demand">Demanda &amp; Escala</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="convenios">Convênios</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="audit">Auditoria</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="all">Ver Tudo</button>
+            </nav>
+            <div class="workspace-status">
+              <span id="dataInfo" class="data-info-pill">Carregando...</span>
+              <span id="compareModeBadge" class="compare-badge hidden">Comparativo Anual Ativo</span>
+            </div>
+          </div>
+          <div class="unified-filter-bar">
+            <span class="filter-bar-label">Filtros:</span>
+            <select id="convenioFilter" class="filter-select" aria-label="Filtrar por convênio" onchange="handleConvenioFilterChange()">
               <option value="TODOS">Todos os Convênios</option>
               <option value="SUS">Apenas SUS</option>
               <option value="CONVÊNIOS">Apenas Convênios/Particulares</option>
             </select>
-            <span id="compareModeBadge" class="compare-badge hidden">Comparativo Anual Ativo</span>
-            <span class="anahp-badge">Referência ANAHP</span>
+            <select id="filterMonth" class="filter-select" aria-label="Filtrar por mês">
+              <option value="all">Todos os Meses</option>
+            </select>
+            <select id="filterSpecialty" class="filter-select" aria-label="Filtrar por especialidade">
+              <option value="all">Todas as Especialidades</option>
+            </select>
+            <button id="btnResetFilters" type="button" class="btn-reset-filters hidden" title="Limpar todos os filtros">✕ Limpar filtros</button>
           </div>
         </div>
 
         <!-- ==================== EFICIÊNCIA OPERACIONAL & KPIS PRINCIPAIS ==================== -->
-        <section class="oee-section bento-grid">
-          <div class="oee-card bento-span-12">
+        <section class="oee-section bento-grid" data-view="overview">
+          <div class="oee-card bento-span-4">
             <!-- Gauge -->
             <div class="oee-gauge-wrap">
               <canvas id="oeeGauge" width="180" height="100"></canvas>
@@ -259,44 +271,48 @@
                   <span class="oee-class-badge" id="oeeClassBadge">—</span>
                   <span class="oee-delta" id="oeeDelta"></span>
                 </div>
+                <p class="oee-subcaption">Índice consolidado de fluxo e espera</p>
               </div>
             </div>
           </div>
 
-          <!-- 8 KPI CARDS (2 linhas perfeitas de 4 cards em 12 colunas) -->
-          <div class="kpi-card status-neutral bento-span-3" id="kpiTriageWait">
-            <div class="kpi-label">Tempo Ficha → Triagem</div>
-            <div class="kpi-value" id="kpiTriageWaitValue">—</div>
-            <div class="kpi-target" id="kpiTriageWaitTarget">Média de Recepção</div>
-            <div class="kpi-delta hidden" id="kpiTriageWaitDelta"></div>
+          <!-- 4 KPIs principais alinhados ao card de Eficiência -->
+          <div class="hero-kpis-wrap bento-span-8">
+            <div class="kpi-card status-neutral" id="kpiTriageWait">
+              <div class="kpi-label">Tempo Ficha → Triagem</div>
+              <div class="kpi-value" id="kpiTriageWaitValue">—</div>
+              <div class="kpi-target" id="kpiTriageWaitTarget">Média de Recepção</div>
+              <div class="kpi-delta hidden" id="kpiTriageWaitDelta"></div>
+            </div>
+
+            <div class="kpi-card status-neutral" id="kpiTriageToDocWait">
+              <div class="kpi-label">Tempo Triagem → Médico</div>
+              <div class="kpi-value" id="kpiTriageToDocWaitValue">—</div>
+              <div class="kpi-target" id="kpiTriageToDocWaitTarget">Média de Espera Médica</div>
+              <div class="kpi-delta hidden" id="kpiTriageToDocWaitDelta"></div>
+            </div>
+
+            <div class="kpi-card status-neutral" id="kpiWait">
+              <div class="kpi-label">Tempo Médio Ficha → Médico</div>
+              <div class="kpi-value" id="kpiWaitValue">—</div>
+              <div class="kpi-target" id="kpiWaitTarget">Espera total média</div>
+              <div class="kpi-delta hidden" id="kpiWaitDelta"></div>
+            </div>
+
+            <div class="kpi-card status-neutral" id="kpiStay">
+              <div class="kpi-label">Permanência Média Total</div>
+              <div class="kpi-value" id="kpiStayValue">—</div>
+              <div class="kpi-target" id="kpiStayTarget">Entrada até desfecho</div>
+              <div class="kpi-delta hidden" id="kpiStayDelta"></div>
+            </div>
           </div>
 
-          <div class="kpi-card status-neutral bento-span-3" id="kpiTriageToDocWait">
-            <div class="kpi-label">Tempo Triagem → Médico</div>
-            <div class="kpi-value" id="kpiTriageToDocWaitValue">—</div>
-            <div class="kpi-target" id="kpiTriageToDocWaitTarget">Média de Espera Médica</div>
-            <div class="kpi-delta hidden" id="kpiTriageToDocWaitDelta"></div>
-          </div>
-
-          <div class="kpi-card status-neutral bento-span-3" id="kpiWait">
-            <div class="kpi-label">Tempo Médio Ficha → Médico</div>
-            <div class="kpi-value" id="kpiWaitValue">—</div>
-            <div class="kpi-target" id="kpiWaitTarget"></div>
-            <div class="kpi-delta hidden" id="kpiWaitDelta"></div>
-          </div>
-
+          <!-- 4 KPIs complementares na segunda faixa -->
           <div class="kpi-card status-neutral bento-span-3" id="kpiCompliance">
             <div class="kpi-label">Conformidade ≤ 30min</div>
             <div class="kpi-value" id="kpiComplianceValue">—</div>
-            <div class="kpi-target" id="kpiComplianceTarget"></div>
+            <div class="kpi-target" id="kpiComplianceTarget">Atendimentos rápidos</div>
             <div class="kpi-delta hidden" id="kpiComplianceDelta"></div>
-          </div>
-
-          <div class="kpi-card status-neutral bento-span-3" id="kpiStay">
-            <div class="kpi-label">Permanência Média Total</div>
-            <div class="kpi-value" id="kpiStayValue">—</div>
-            <div class="kpi-target" id="kpiStayTarget"></div>
-            <div class="kpi-delta hidden" id="kpiStayDelta"></div>
           </div>
 
           <div class="kpi-card status-neutral bento-span-3" id="kpiVolume">
@@ -320,7 +336,7 @@
         </section>
 
         <!-- ==================== FLUXO ASSISTENCIAL POR SETOR ==================== -->
-        <section class="flow-section" id="flowSection">
+        <section class="flow-section" id="flowSection" data-view="flow">
           <!-- Section header -->
           <div class="flow-section-header">
             <div class="flow-title-row">
@@ -458,7 +474,7 @@
         </section>
 
         <!-- ==================== PANORAMA DO PLANTÃO ==================== -->
-        <section class="report-section bento-grid bento-row" id="reportSection">
+        <section class="report-section bento-grid bento-row" id="reportSection" data-view="overview">
           <div class="report-card bento-span-12">
             <div class="report-header">
               <div class="report-title-row">
@@ -468,7 +484,7 @@
                 </div>
               </div>
               <button class="btn-print" id="btnPrintReport">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path
                     d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -483,12 +499,12 @@
         </section>
 
         <!-- ROW 1: Monthly Trend + Specialty + Pareto -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="overview">
           <div class="chart-card bento-span-4">
             <div class="chart-header">
               <div>
                 <h3>Tendência Mensal</h3>
-                <p>Tempo médio e conformidade ANAHP · <span id="chartMonthlySubtitle">período atual</span></p>
+                <p>Tempo médio de espera e proporção ≤ 30min · <span id="chartMonthlySubtitle">período atual</span></p>
               </div>
               <div class="chart-badge chart-badge-oxford" id="trendBadge">—</div>
             </div>
@@ -526,7 +542,7 @@
         </section>
 
         <!-- ROW 2: YoY Comparison (visible only in compare mode) -->
-        <section class="bento-grid bento-row yoy-section hidden" id="yoySection">
+        <section class="bento-grid bento-row yoy-section hidden" id="yoySection" data-view="overview">
           <div class="chart-card bento-span-12">
             <div class="chart-header">
               <div>
@@ -568,12 +584,12 @@
         </section>
 
         <!-- ROW 3: Evolução Mensal de Indicadores (full width) -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="overview">
           <div class="chart-card bento-span-12">
             <div class="chart-header">
               <div>
                 <h3>Evolução Mensal de Indicadores</h3>
-                <p>Acompanhamento mensal das metas ANAHP no período</p>
+                <p>Acompanhamento mensal consolidado dos tempos e volumes</p>
               </div>
               <div class="chart-badge chart-badge-oxford">Mensal</div>
             </div>
@@ -582,7 +598,7 @@
         </section>
 
         <!-- ROW 4: Heatmap + Distribution -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card bento-span-6">
             <div class="chart-header">
               <div>
@@ -604,7 +620,7 @@
         </section>
 
         <!-- ROW 4B: Annual Calendar -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card bento-span-12">
             <div class="chart-header">
               <div>
@@ -623,7 +639,7 @@
         </section>
 
         <!-- ROW 5: Projeção de Demanda (full width) -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card forecast-card bento-span-12">
             <div class="chart-header">
               <div>
@@ -641,7 +657,7 @@
         </section>
 
         <!-- ROW 6: Daily Evolution (full width) -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card bento-span-12">
             <div class="chart-header">
               <div>
@@ -655,7 +671,7 @@
         </section>
 
         <!-- ROW 7: Weekday + Dias Fora do Padrão -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card bento-span-6">
             <div class="chart-header">
               <div>
@@ -682,7 +698,7 @@
         </section>
 
         <!-- ROW 8: Dimensionamento por Turno + Top 10 Dias Críticos -->
-        <section class="bento-grid bento-row">
+        <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card bento-span-6">
             <div class="chart-header">
               <div>
@@ -711,7 +727,7 @@
         </section>
 
         <!-- ROW 8.5: Desempenho por Convênio / Operadora -->
-        <section class="bento-grid bento-row" id="convenioSection">
+        <section class="bento-grid bento-row" id="convenioSection" data-view="convenios">
           <div class="chart-card bento-span-5">
             <div class="chart-header">
               <div>
@@ -737,7 +753,7 @@
         </section>
 
         <!-- ROW 9: Auditoria de Atendimentos -->
-        <section class="bento-grid bento-row" style="margin-bottom: 24px;">
+        <section class="bento-grid bento-row" style="margin-bottom: 24px;" data-view="audit">
           <div class="chart-card bento-span-12" id="auditCard">
             <div class="chart-header audit-header-wrap">
               <div style="flex: 1; min-width: 240px;">
@@ -833,23 +849,23 @@
         </svg>
         VitalFlow PS © 2026 — Vitalliz Engenharia de Dados
       </div>
-      <div class="footer-right">Fonte: SUS · Referência ANAHP · VitalFlow PS</div>
+      <div class="footer-right">Hospital São Carlos · VitalFlow PS</div>
     </footer>
 
   </div><!-- /appPage -->
 
   <!-- SIMULATOR MODAL -->
-  <div id="simulatorModal" class="modal-overlay hidden">
+  <div id="simulatorModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Simulador de Metas Operacionais">
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke="#0F2942"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           Simulador de Metas Operacionais
         </div>
-        <button class="modal-close" id="btnCloseSimulator">
+        <button class="modal-close" id="btnCloseSimulator" type="button" aria-label="Fechar janela">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" />
@@ -915,12 +931,12 @@
   </div>
 
   <!-- AUDIT DETAIL MODAL -->
-  <div id="auditDetailModal" class="modal-overlay hidden">
+  <div id="auditDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Ficha de Auditoria Operacional">
     <div class="modal-card" style="max-width: 660px;">
       <div class="modal-header">
         <div class="modal-title">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F2942" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round">
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
             <polyline points="14 2 14 8 20 8" />
             <line x1="16" y1="13" x2="8" y2="13" />
@@ -929,7 +945,7 @@
           </svg>
           Ficha de Auditoria Operacional
         </div>
-        <button class="modal-close" id="btnCloseAuditDetail" onclick="AuditPanel.closeModal()">
+        <button class="modal-close" id="btnCloseAuditDetail" type="button" aria-label="Fechar janela" onclick="AuditPanel.closeModal()">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" />
@@ -1001,17 +1017,17 @@
   </div>
 
   <!-- DAY DETAIL MODAL -->
-  <div id="dayDetailModal" class="modal-overlay hidden">
+  <div id="dayDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Detalhamento do período">
     <div class="modal-card ddm-card">
       <div class="modal-header">
         <div class="modal-title">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="3" y="4" width="18" height="18" rx="2" stroke="#0F2942" stroke-width="2" />
             <path d="M16 2v4M8 2v4M3 10h18" stroke="#0F2942" stroke-width="2" stroke-linecap="round" />
           </svg>
           <span id="ddmTitle">—</span>
         </div>
-        <button class="modal-close" onclick="DayDetailModal.close()">
+        <button class="modal-close" type="button" aria-label="Fechar janela" onclick="DayDetailModal.close()">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" />

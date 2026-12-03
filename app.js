@@ -31,6 +31,7 @@ const State = {
   filtered: null,
   charts: {},
   filters: { month: 'all', specialty: 'all', convenio: 'TODOS' },
+  activeTab: 'overview',
   baseFilename: null,
   currentFilename: null,
 };
@@ -1275,7 +1276,7 @@ const Heatmap = {
       const compliance = count > 0 && M[day]?.[hour]?.compliantCount !== undefined
         ? Math.round(M[day][hour].compliantCount/count*100) : null;
       const statusColor = avg <= CONFIG.ANAHP.waitTarget ? '#166534' : avg <= 50 ? '#B45309' : '#B91C1C';
-      const statusLabel = avg <= CONFIG.ANAHP.waitTarget ? 'Dentro da meta' : avg <= 50 ? 'Atenção' : 'Crítico';
+      const statusLabel = avg <= CONFIG.ANAHP.waitTarget ? 'Fluxo Regular' : avg <= 50 ? 'Atenção' : 'Crítico';
       tip.innerHTML = `
         <div class="hm-tip-header">${day} · ${String(hour).padStart(2,'0')}h – ${String(hour+1).padStart(2,'0')}h</div>
         <div class="hm-tip-row"><span>Atendimentos</span><strong>${count}</strong></div>
@@ -1494,7 +1495,7 @@ const DayDetailModal = {
 
     // Status
     const statusColor = avgWait===null?'#64748B':avgWait<=30?'#166534':avgWait<=50?'#B45309':'#B91C1C';
-    const statusLabel = avgWait===null?'Sem dados':avgWait<=30?'Meta Atingida':avgWait<=50?'Atenção':'Crítico';
+    const statusLabel = avgWait===null?'Sem dados':avgWait<=30?'Fluxo Regular':avgWait<=50?'Atenção':'Crítico';
 
     document.getElementById('ddmTitle').textContent = label;
     document.getElementById('ddmBody').innerHTML = `
@@ -1637,7 +1638,7 @@ const AnomalyTable = {
       el.innerHTML='<p style="padding:20px;color:var(--text-3);font-size:13px;text-align:center">Nenhum dia fora do padrão registrado neste período</p>';
       return;
     }
-    let html='<table class="data-table"><thead><tr><th>Data</th><th>Dia</th><th>Média</th><th>Desvio</th><th>Volume</th></tr></thead><tbody>';
+    let html='<table class="data-table"><thead><tr><th>Data</th><th>Dia</th><th>Média</th><th>Desvio</th><th>Volume</th><th style="text-align:right;">Ação</th></tr></thead><tbody>';
     anom.forEach(d=>{
       const cls=d.z>3?'time-bad':'time-warn';
       const dk=U.dateKey(d);
@@ -1645,7 +1646,8 @@ const AnomalyTable = {
         <td><strong>${U.fmtDate(d.date)}</strong></td><td>${d.dow}</td>
         <td class="${cls}">${U.fmtMin(d.avg)}</td>
         <td class="anomaly-sigma">+${d.z.toFixed(2)}σ</td>
-        <td>${d.volume}</td></tr>`;
+        <td>${d.volume}</td>
+        <td style="text-align:right;"><span class="table-action-pill">Auditar →</span></td></tr>`;
     });
     html+='</tbody></table>';
     el.innerHTML=html;
@@ -1658,13 +1660,13 @@ const WorstTable = {
     if(!el) return;
     const worst=KPI.worstDays(data,10);
     if(!worst.length){el.innerHTML='<p style="padding:20px;color:var(--text-3);text-align:center">Sem dados</p>';return;}
-    let html='<table class="data-table"><thead><tr><th>#</th><th>Data</th><th>Dia</th><th>Média</th><th>Volume</th><th>Conform.</th></tr></thead><tbody>';
+    let html='<table class="data-table"><thead><tr><th>#</th><th>Data</th><th>Dia</th><th>Média</th><th>Volume</th><th>Conform.</th><th style="text-align:right;">Ação</th></tr></thead><tbody>';
     worst.forEach((d,i)=>{
       const avg=Math.round(d.avg);
       const cls=avg>CONFIG.ANAHP.waitTarget*2?'time-bad':avg>CONFIG.ANAHP.waitTarget?'time-warn':'time-good';
       const row=avg>CONFIG.ANAHP.waitTarget*2?'row-critical':avg>CONFIG.ANAHP.waitTarget?'row-warning':'';
       const dk=U.dateKey(d);
-      html+=`<tr class="${row}" style="cursor:pointer;" title="Clique para ver os atendimentos de ${U.fmtDate(d.date)} na Auditoria" onclick="AuditPanel.filterByDate('${dk}', true)"><td class="rank-cell">${i+1}°</td><td><strong>${U.fmtDate(d.date)}</strong></td><td>${d.dow}</td><td class="${cls}">${U.fmtMin(d.avg)}</td><td>${d.volume}</td><td class="${d.compliance>=80?'time-good':d.compliance>=60?'time-warn':'time-bad'}">${d.compliance.toFixed(1)}%</td></tr>`;
+      html+=`<tr class="${row}" style="cursor:pointer;" title="Clique para ver os atendimentos de ${U.fmtDate(d.date)} na Auditoria" onclick="AuditPanel.filterByDate('${dk}', true)"><td class="rank-cell">${i+1}°</td><td><strong>${U.fmtDate(d.date)}</strong></td><td>${d.dow}</td><td class="${cls}">${U.fmtMin(d.avg)}</td><td>${d.volume}</td><td class="${d.compliance>=80?'time-good':d.compliance>=60?'time-warn':'time-bad'}">${d.compliance.toFixed(1)}%</td><td style="text-align:right;"><span class="table-action-pill">Auditar →</span></td></tr>`;
     });
     html+='</tbody></table>';
     el.innerHTML=html;
@@ -3702,6 +3704,26 @@ const UI = {
     const btnPdf = document.getElementById('btnExportPDF');
     if (btnSim) btnSim.disabled = false;
     if (btnPdf) btnPdf.disabled = false;
+    this.setTab(State.activeTab || 'overview');
+  },
+  setTab(tab) {
+    const valid = ['overview', 'flow', 'demand', 'convenios', 'audit', 'all'];
+    const target = valid.includes(tab) ? tab : 'overview';
+    State.activeTab = target;
+    document.querySelectorAll('.view-tab').forEach(btn => {
+      const active = btn.dataset.tab === target;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-view]').forEach(sec => {
+      const show = target === 'all' || sec.dataset.view === target;
+      sec.classList.toggle('tab-hidden', !show);
+    });
+    requestAnimationFrame(() => {
+      Object.values(State.charts).forEach(ch => {
+        try { ch?.resize?.(); } catch {}
+      });
+    });
   },
   loading(show, msg='Processando dados...') {
     const el=document.getElementById('loadingOverlay');
@@ -3780,17 +3802,23 @@ const UI = {
     }
   },
   updatePeriod(data, label) {
+    const di=document.getElementById('dataInfo');
+    if (!data || !data.length) {
+      if (di) di.innerHTML = '<strong>0</strong> atendimentos para este recorte';
+      return;
+    }
     const months=[...new Set(data.map(d=>d.month))].sort((a,b)=>a-b);
     const first=CONFIG.MONTHS_SHORT[(months[0]||1)-1];
     const last=CONFIG.MONTHS_SHORT[(months.at(-1)||5)-1];
+    const yr = data[0].year;
+    const periodText = first === last ? `${first} ${yr}` : `${first}–${last} ${yr}`;
     const pb=document.getElementById('periodBadge');
-    if(pb) pb.innerHTML=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 2v4M8 2v4M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> ${first}–${last} ${data[0].year}`;
-    const di=document.getElementById('dataInfo');
-    if(di) di.innerHTML=`<strong>${data.length.toLocaleString('pt-BR')}</strong> atendimentos · <strong>${first}–${last} ${data[0].year}</strong> · ${label||''}`;
+    if(pb) pb.innerHTML=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 2v4M8 2v4M3 10h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> ${periodText}`;
+    if(di) di.innerHTML=`<strong>${data.length.toLocaleString('pt-BR')}</strong> atendimentos · <strong>${periodText}</strong>${label ? ' · ' + label : ''}`;
     const badge=document.getElementById('trendBadge');
-    if(badge) badge.textContent=`${first}–${last} ${data[0].year}`;
+    if(badge) badge.textContent=periodText;
     const daily=document.getElementById('dailyBadge');
-    if(daily) daily.textContent=`${first}–${last} ${data[0].year}`;
+    if(daily) daily.textContent=periodText;
   },
   setCompareMode(on) {
     document.getElementById('compareModeBadge')?.classList[on?'remove':'add']('hidden');
@@ -3800,11 +3828,11 @@ const UI = {
     this._kpi('kpiTriageWait', kpis.avgTriageWait!==null?U.fmtMin(kpis.avgTriageWait):'—', 'Média Recepção', 'neutral', null);
     this._kpi('kpiTriageToDocWait', kpis.avgTriageToDocWait!==null?U.fmtMin(kpis.avgTriageToDocWait):'—', 'Média Espera Médica', 'neutral', null);
 
-    this._kpi('kpiWait', U.fmtMin(kpis.avgWait), '',
+    this._kpi('kpiWait', U.fmtMin(kpis.avgWait), 'Espera total média',
       kpis.avgWait<=CONFIG.ANAHP.waitTarget?'good':kpis.avgWait<=40?'warn':'bad', null);
-    this._kpi('kpiCompliance', `${kpis.compliance.toFixed(1)}%`, '',
+    this._kpi('kpiCompliance', `${kpis.compliance.toFixed(1)}%`, 'Atendimentos rápidos',
       kpis.compliance>=CONFIG.ANAHP.complianceTarget?'good':kpis.compliance>=70?'warn':'bad', null);
-    this._kpi('kpiStay', U.fmtMin(kpis.avgStay), '',
+    this._kpi('kpiStay', U.fmtMin(kpis.avgStay), 'Entrada até desfecho',
       kpis.avgStay<=CONFIG.ANAHP.stayTarget?'good':kpis.avgStay<=300?'warn':'bad', null);
     this._kpi('kpiVolume', kpis.total.toLocaleString('pt-BR'), `Média: ${kpis.avgDaily} at/dia · ${kpis.totalDays} dias`, 'neutral', null);
     this._kpi('kpiPeak', kpis.peakHour!==null?`${String(kpis.peakHour).padStart(2,'0')}:00h`:'—', kpis.peakHour!==null?`${kpis.peakVol} atend. no pico`:'Sem dados', 'neutral', null);
@@ -4355,6 +4383,7 @@ const AuditPanel = {
     AuditPanel.page = 1;
     AuditPanel.render();
     if (scroll) {
+      if (State.activeTab !== 'all' && State.activeTab !== 'audit') UI.setTab('audit');
       setTimeout(() => {
         document.getElementById('auditCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 120);
@@ -4375,6 +4404,7 @@ const AuditPanel = {
     AuditPanel.page = 1;
     AuditPanel.render();
     if (scroll) {
+      if (State.activeTab !== 'all' && State.activeTab !== 'audit') UI.setTab('audit');
       setTimeout(() => {
         document.getElementById('auditCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 120);
@@ -4398,7 +4428,10 @@ const AuditPanel = {
     if (sel) sel.value = this.convenioFilter;
     this.page = 1;
     this.render();
-    document.getElementById('auditCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (State.activeTab !== 'all' && State.activeTab !== 'audit') UI.setTab('audit');
+    setTimeout(() => {
+      document.getElementById('auditCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
   },
 
   exportCSV() {
@@ -4665,6 +4698,24 @@ function applyFilters() {
     }
     return m && s && c;
   });
+
+  // Highlight active filters & show reset button
+  const cEl = document.getElementById('convenioFilter');
+  const mEl = document.getElementById('filterMonth');
+  const sEl = document.getElementById('filterSpecialty');
+  const hasConv = convenio && convenio !== 'TODOS';
+  const hasMonth = month && month !== 'all';
+  const hasSpec = specialty && specialty !== 'all';
+  cEl?.classList.toggle('filter-active', !!hasConv);
+  mEl?.classList.toggle('filter-active', !!hasMonth);
+  sEl?.classList.toggle('filter-active', !!hasSpec);
+  document.getElementById('btnResetFilters')?.classList.toggle('hidden', !(hasConv || hasMonth || hasSpec));
+
+  const recLabel = hasConv
+    ? (convenio.startsWith('OP:') ? convenio.slice(3) : (convenio === 'TIPO:SUS' ? 'SUS' : 'Convênios'))
+    : '';
+  UI.updatePeriod(State.filtered, recLabel);
+
   AuditPanel._dateFilter = null; // Clear day filter when global filters change
   AuditPanel._slotFilter = null;
   AuditPanel.convenioFilter = 'all';
@@ -4673,6 +4724,17 @@ function applyFilters() {
   const badge = document.getElementById('auditDateFilterBadge');
   if (badge) badge.classList.add('hidden');
   render(State.filtered, State.baseData);
+}
+
+function resetGlobalFilters() {
+  State.filters = { month: 'all', specialty: 'all', convenio: 'TODOS' };
+  const cEl = document.getElementById('convenioFilter');
+  const mEl = document.getElementById('filterMonth');
+  const sEl = document.getElementById('filterSpecialty');
+  if (cEl) cEl.value = 'TODOS';
+  if (mEl) mEl.value = 'all';
+  if (sEl) sEl.value = 'all';
+  applyFilters();
 }
 
 function handleConvenioFilterChange() {
@@ -4778,9 +4840,43 @@ function setup() {
     if(confirm('Deseja sair do VitalFlow PS?')){ Auth.logout(); UI.showLogin(); }
   });
 
+  // Data CSV Dropdown Menu
+  const btnDataMenu = document.getElementById('btnDataMenu');
+  const dataMenuDropdown = document.getElementById('dataMenuDropdown');
+  const closeDataMenu = () => {
+    dataMenuDropdown?.classList.add('hidden');
+    btnDataMenu?.setAttribute('aria-expanded', 'false');
+  };
+  btnDataMenu?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isHidden = dataMenuDropdown?.classList.toggle('hidden');
+    btnDataMenu.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#dataMenuWrap')) closeDataMenu();
+  });
+
+  // View Tabs
+  document.querySelectorAll('.view-tab').forEach(btn => {
+    btn.addEventListener('click', () => UI.setTab(btn.dataset.tab));
+  });
+
+  // Reset global filters
+  document.getElementById('btnResetFilters')?.addEventListener('click', resetGlobalFilters);
+
+  // Escape key closes modals & dropdowns (WCAG 2.2 keyboard accessibility)
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      Simulator.close();
+      AuditPanel.closeModal();
+      DayDetailModal.close();
+      closeDataMenu();
+    }
+  });
+
   // Upload buttons
-  document.getElementById('btnUploadCurrent')?.addEventListener('click',()=>document.getElementById('fileInputCurrent').click());
-  document.getElementById('btnUploadBase')?.addEventListener('click',()=>document.getElementById('fileInputBase').click());
+  document.getElementById('btnUploadCurrent')?.addEventListener('click',()=>{ closeDataMenu(); document.getElementById('fileInputCurrent').click(); });
+  document.getElementById('btnUploadBase')?.addEventListener('click',()=>{ closeDataMenu(); document.getElementById('fileInputBase').click(); });
   document.getElementById('btnUploadPromptCurrent')?.addEventListener('click',()=>document.getElementById('fileInputCurrent').click());
   document.getElementById('btnUploadPromptBase')?.addEventListener('click',()=>document.getElementById('fileInputBase').click());
 
