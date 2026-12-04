@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 
 <body>
@@ -638,35 +638,112 @@
           </div>
         </section>
 
-        <!-- ROW 5: Projeção de Demanda (full width) -->
+        <!-- ROW 5: Projeção de Tempo de Espera — 30 Dias -->
         <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card forecast-card bento-span-12">
             <div class="chart-header">
               <div>
                 <h3>
-                  Projeção de Demanda — Próximos 30 Dias
+                  Projeção de Tempo de Espera — 30 Dias
                   <span class="info-tip" tabindex="0"
-                    data-tip="Estimativa baseada em suavização exponencial dupla (Holt) com componente sazonal semanal e faixa de confiança de 80%.">i</span>
+                    data-tip="Suavização exponencial dupla amortecida (Holt, φ=0.90) com sazonalidade semanal e faixa de confiança de 80%.">i</span>
+                  <span class="fc-badge fc-badge-warn" id="forecastTrendBadge">—</span>
                 </h3>
-                <p>Estimativa diária de espera para apoio ao planejamento de escalas</p>
+                <p>Previsão ficha → médico vs. Meta ANAHP (30 min)</p>
               </div>
-              <div class="forecast-risk-badges" id="forecastRiskBadges"></div>
+              <div class="chart-header-actions">
+                <div class="chart-seg-group" role="group" aria-label="Janela histórica da projeção">
+                  <button class="chart-seg-btn" type="button" data-fc-hist="30" onclick="Charts.setForecastHistory(30)">Histórico 30d</button>
+                  <button class="chart-seg-btn active" type="button" data-fc-hist="60" onclick="Charts.setForecastHistory(60)">Histórico 60d</button>
+                </div>
+              </div>
             </div>
-            <div class="chart-body chart-body-tall"><canvas id="chartForecast"></canvas></div>
+
+            <div class="chart-legend-strip">
+              <div class="cls-items">
+                <span class="cls-item"><span class="cls-line" style="background:#0F2942"></span> Histórico Real</span>
+                <span class="cls-item"><span class="cls-dashed"></span> Projeção (30 dias)</span>
+                <span class="cls-item"><span class="cls-band"></span> Faixa de Confiança (80%)</span>
+                <span class="cls-item"><span class="cls-target"></span> Meta ANAHP (30 min)</span>
+              </div>
+            </div>
+
+            <div id="forecastEmpty" class="chart-empty-state hidden">
+              Dados insuficientes para projeção (mínimo 14 dias com registro no recorte selecionado).
+            </div>
+
+            <div id="forecastSplitWrap" class="fc-split-grid">
+              <div class="fc-chart-col">
+                <div class="fc-canvas-wrap">
+                  <canvas id="chartForecast"></canvas>
+                </div>
+              </div>
+              <aside class="fc-panel-col" aria-label="Previsão semanal para planejamento de escala">
+                <div>
+                  <div class="fc-panel-kicker">
+                    <span>Previsão Semanal (30 Dias)</span>
+                    <span>Meta: ≤ 30 min</span>
+                  </div>
+                  <div class="fc-trend-banner" id="forecastTrendBanner"></div>
+                  <div class="fc-week-list" id="forecastWeekRows"></div>
+                </div>
+                <div class="fc-scale-note" id="forecastScaleNote"></div>
+              </aside>
+            </div>
           </div>
         </section>
 
-        <!-- ROW 6: Daily Evolution (full width) -->
+        <!-- ROW 6: Série Histórica Diária — Espera e Demanda -->
         <section class="bento-grid bento-row" data-view="demand">
           <div class="chart-card bento-span-12">
             <div class="chart-header">
               <div>
-                <h3>Evolução Diária</h3>
-                <p>Volume de atendimentos e tempo médio de espera dia a dia</p>
+                <h3>
+                  Série Histórica Diária — Espera e Demanda
+                  <span class="fc-badge fc-badge-bad" id="dailyAnomalyBadge">—</span>
+                </h3>
+                <p>Espera média ficha → médico, volume assistencial e desvios (&gt; 2σ)</p>
               </div>
-              <div class="chart-badge chart-badge-amber" id="dailyBadge">—</div>
+              <div class="chart-header-actions">
+                <div class="dl-inline-stats" id="dailyHeaderStats"></div>
+                <div class="chart-seg-group" role="group" aria-label="Janela de exibição da série diária">
+                  <button class="chart-seg-btn active" type="button" data-dl-win="30" onclick="Charts.setDailyWindow(30)">30 dias</button>
+                  <button class="chart-seg-btn" type="button" data-dl-win="90" onclick="Charts.setDailyWindow(90)">90 dias</button>
+                  <button class="chart-seg-btn" type="button" data-dl-win="weekly" onclick="Charts.setDailyWindow('weekly')">Semanal</button>
+                </div>
+              </div>
             </div>
-            <div class="chart-body chart-body-tall"><canvas id="chartDaily"></canvas></div>
+
+            <div class="chart-legend-strip">
+              <div class="cls-items">
+                <span class="cls-item"><span class="cls-line" style="background:#0F2942;height:3px"></span> Média Móvel 7 Dias</span>
+                <span class="cls-item"><span class="cls-line" style="background:rgba(59,110,140,0.55)"></span> Registro Diário</span>
+                <span class="cls-item"><span class="cls-target"></span> Meta ANAHP (30 min)</span>
+                <span class="cls-item"><span class="cls-anomaly"></span> Desvio Atípico (&gt; 2σ)</span>
+                <span class="cls-item"><span class="cls-bar"></span> Volume Diário</span>
+              </div>
+              <span class="cls-hint">Clique no dia para auditar</span>
+            </div>
+
+            <div id="dailyEmpty" class="chart-empty-state hidden">
+              Sem registros diários suficientes para o recorte atual.
+            </div>
+
+            <div id="dailyStripsWrap" class="dl-strips-body">
+              <div class="dl-strip-caption">
+                <span>Tempo Médio de Espera (min)</span>
+              </div>
+              <div class="dl-canvas-wait">
+                <canvas id="chartDaily"></canvas>
+              </div>
+              <div class="dl-canvas-vol">
+                <canvas id="chartDailyVol"></canvas>
+              </div>
+              <div class="dl-strip-caption" style="margin-top:4px;margin-bottom:0;">
+                <span>Volume de Atendimentos</span>
+                <span class="hint" id="dailyVolWindowHint">—</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1042,7 +1119,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=19"></script>
 </body>
 
 </html>

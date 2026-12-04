@@ -32,6 +32,9 @@ const State = {
   charts: {},
   filters: { month: 'all', specialty: 'all', convenio: 'TODOS' },
   activeTab: 'overview',
+  forecastHistDays: 60,
+  dailyWindow: 30,
+  lastDaily: [],
   baseFilename: null,
   currentFilename: null,
 };
@@ -435,9 +438,9 @@ const KPI = {
 
   dailyEvolution(data) {
     const byDate = U.groupKey(data, d=>U.dateKey(d));
-    return Object.entries(byDate).map(([,items])=>{
+    return Object.entries(byDate).map(([key, items])=>{
       const ww = items.filter(d=>d.waitTime!==null);
-      return { date:items[0].date, volume:items.length,
+      return { date:items[0].date, dateKey:key, dow:items[0].dow, volume:items.length,
                avgWait:ww.length?+U.avg(ww.map(d=>d.waitTime)).toFixed(1):null };
     }).sort((a,b)=>a.date-b.date);
   },
@@ -502,47 +505,59 @@ const KPI = {
 
   forecast(daily, horizon=30) {
     if (daily.length < 14) return null;
-    const vals = daily.filter(d=>d.avgWait!==null).map(d=>d.avgWait);
+    const validDaily = daily.filter(d=>d.avgWait!==null);
+    const vals = validDaily.map(d=>d.avgWait);
     if (vals.length < 10) return null;
 
-    // Simple double exponential smoothing (Holt)
-    const α=0.3, β=0.1;
+    // Damped double exponential smoothing (Holt with phi=0.90 to avoid unrealistic linear ramps)
+    const α=0.3, β=0.1, φ=0.90;
     let s=vals[0], b=(vals[1]-vals[0]);
     const smoothed=[s];
     for(let i=1;i<vals.length;i++){
-      const sNew=α*vals[i]+(1-α)*(s+b);
-      b=β*(sNew-s)+(1-β)*b;
+      const sNew=α*vals[i]+(1-α)*(s+φ*b);
+      b=β*(sNew-s)+(1-β)*φ*b;
       s=sNew;
       smoothed.push(s);
     }
 
-    // Seasonal component (weekly, period=7) from detrended series
-    const period=7;
-    const detrend = vals.map((v,i)=>v-smoothed[i]);
-    const seasonal=Array.from({length:period},(_,p)=>{
-      const ws=detrend.filter((_,i)=>i%period===p);
-      return ws.length?U.avg(ws):0;
+    // True weekday seasonal component (0=Seg .. 6=Dom)
+    const buckets=Array.from({length:7},()=>[]);
+    validDaily.forEach((d,i)=>{
+      const idx=((d.date.getDay()-1)+7)%7;
+      buckets[idx].push(vals[i]-smoothed[i]);
     });
+    const seasonal=buckets.map(ws=>ws.length?U.avg(ws):0);
+    let peakIdx=0;
+    seasonal.forEach((v,i)=>{ if(v>seasonal[peakIdx]) peakIdx=i; });
+    const peakDow = CONFIG.WEEKDAYS[peakIdx] || 'Seg';
 
-    // Build future dates
+    // Build future dates with damped slope and gradual confidence spread
     const lastDate = daily[daily.length-1].date;
     const predictions=[];
-    let sd=U.std(vals.slice(-14));
+    const sd=U.std(vals.slice(-14));
+    let cumPhi=0;
 
     for(let i=1;i<=horizon;i++){
+      cumPhi+=Math.pow(φ,i);
       const fDate=new Date(lastDate);
       fDate.setDate(fDate.getDate()+i);
-      const dow=fDate.getDay(); // 0=Sun
-      const adj=seasonal[(((dow-1)+7)%7)%period];
-      const base=s+b*i+adj;
+      const dowIdx=((fDate.getDay()-1)+7)%7;
+      const base=s+b*cumPhi+seasonal[dowIdx];
+      const spread=Math.max(3, 1.28*sd*(0.72+0.09*Math.sqrt(i)));
       predictions.push({
         date:fDate,
         value: Math.max(5, +base.toFixed(1)),
-        lo:    Math.max(0, +(base-1.28*sd).toFixed(1)),
-        hi:    +(base+1.28*sd).toFixed(1),
+        lo:    Math.max(0, +(base-spread).toFixed(1)),
+        hi:    +(base+spread).toFixed(1),
       });
     }
-    return { predictions, trend: b>0?'alta':b<0?'baixa':'estável' };
+
+    const last14Avg = U.avg(vals.slice(-14));
+    const fcAvg = U.avg(predictions.map(p=>p.value));
+    const deltaMin = +(fcAvg - last14Avg).toFixed(1);
+    const trend = deltaMin > 2 ? 'alta' : deltaMin < -2 ? 'baixa' : 'estável';
+
+    return { predictions, trend, deltaMin, peakDow, last14Avg:+last14Avg.toFixed(1), fcAvg:+fcAvg.toFixed(1) };
   },
 };
 
@@ -819,34 +834,296 @@ const Charts = {
       scales:{x:{...SX,ticks:{...SX.ticks,maxRotation:45,font:{size:10}}},y:SY({callback:v=>v+'%'})}}});
   },
 
+  _ensureAnnotation() {
+    if (typeof Chart === 'undefined') return;
+    const plug = window['chartjs-plugin-annotation'];
+    if (plug && !Chart.registry?.plugins?.get('annotation')) {
+      Chart.register(plug);
+    }
+  },
+
+  setDailyWindow(win) {
+    State.dailyWindow = win === 'weekly' ? 'weekly' : (Number(win) || 30);
+    if (State.lastDaily?.length) {
+      this.daily(State.lastDaily);
+    }
+  },
+
+  setForecastHistory(days) {
+    State.forecastHistDays = Number(days) || 60;
+    if (State.lastDaily?.length) {
+      this.forecast(State.lastDaily);
+    }
+  },
+
   daily(daily) {
+    State.lastDaily = daily || [];
+    this._ensureAnnotation();
     this.kill('daily');
-    const ctx=document.getElementById('chartDaily')?.getContext('2d');
-    if(!ctx||!daily.length) return;
-    const labels=daily.map(d=>`${String(d.date.getDate()).padStart(2,'0')}/${String(d.date.getMonth()+1).padStart(2,'0')}`);
-    
-    // 7-day moving average calculation
-    const ma = [];
-    for (let i = 0; i < daily.length; i++) {
-      let sum = 0, count = 0;
-      for (let j = Math.max(0, i - 6); j <= i; j++) {
-        if (daily[j].avgWait !== null) {
-          sum += daily[j].avgWait;
-          count++;
-        }
+    this.kill('dailyVol');
+
+    document.querySelectorAll('[data-dl-win]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.dlWin === String(State.dailyWindow));
+    });
+
+    const emptyEl = document.getElementById('dailyEmpty');
+    const wrapEl  = document.getElementById('dailyStripsWrap');
+    const ctxW    = document.getElementById('chartDaily')?.getContext('2d');
+    const ctxV    = document.getElementById('chartDailyVol')?.getContext('2d');
+
+    if (!ctxW || !ctxV || !daily || !daily.length) {
+      emptyEl?.classList.remove('hidden');
+      wrapEl?.classList.add('hidden');
+      return;
+    }
+    emptyEl?.classList.add('hidden');
+    wrapEl?.classList.remove('hidden');
+
+    // Global baseline for anomaly detection (Z-score > 2 sigma, aligned with KPI.anomalies)
+    const validGlobal = daily.filter(d => d.avgWait !== null).map(d => d.avgWait);
+    const globalMean  = validGlobal.length ? U.avg(validGlobal) : 0;
+    const globalSd    = validGlobal.length ? U.std(validGlobal) : 0;
+    const annotated   = daily.map(d => {
+      const z = d.avgWait !== null ? (d.avgWait - globalMean) / (globalSd || 1) : 0;
+      return { ...d, z, anomaly: d.avgWait !== null && z > 2 };
+    });
+
+    const isWeekly = State.dailyWindow === 'weekly';
+    let series = [];
+    if (isWeekly) {
+      for (let i = 0; i < annotated.length; i += 7) {
+        const chunk = annotated.slice(i, i + 7);
+        if (!chunk.length) continue;
+        const ww = chunk.filter(x => x.avgWait !== null);
+        const avgW = ww.length ? +U.avg(ww.map(x => x.avgWait)).toFixed(1) : null;
+        const avgV = Math.round(U.avg(chunk.map(x => x.volume)));
+        const peakDay = (ww.length ? ww : chunk).reduce((best, x) => (x.avgWait ?? -1) > (best.avgWait ?? -1) ? x : best, chunk[0]);
+        const anyAnom = chunk.some(x => x.anomaly);
+        const fLbl = `${String(chunk[0].date.getDate()).padStart(2, '0')}/${String(chunk[0].date.getMonth() + 1).padStart(2, '0')}`;
+        const lLbl = `${String(chunk[chunk.length - 1].date.getDate()).padStart(2, '0')}/${String(chunk[chunk.length - 1].date.getMonth() + 1).padStart(2, '0')}`;
+        series.push({
+          label: fLbl === lLbl ? fLbl : `${fLbl}–${lLbl}`,
+          avgWait: avgW,
+          volume: avgV,
+          anomaly: anyAnom,
+          z: peakDay.z || 0,
+          peakDay
+        });
       }
-      ma.push(count > 0 ? +(sum / count).toFixed(1) : null);
+    } else {
+      const n = Number(State.dailyWindow) || 30;
+      series = annotated.slice(-n).map(d => ({
+        ...d,
+        label: `${String(d.date.getDate()).padStart(2, '0')}/${String(d.date.getMonth() + 1).padStart(2, '0')}`,
+        peakDay: d
+      }));
     }
 
-    State.charts.daily=new Chart(ctx,{type:'bar',data:{labels,datasets:[
-      {type:'bar',label:'Volume',data:daily.map(d=>d.volume),backgroundColor:'rgba(59,110,140,0.32)',borderColor:'#3B6E8C',borderWidth:1,borderRadius:2,yAxisID:'y2'},
-      {type:'line',label:'Tempo Médio Espera',data:daily.map(d=>d.avgWait),borderColor:'#C27803',backgroundColor:'transparent',fill:false,tension:0.3,pointRadius:0,pointHoverRadius:5,borderWidth:2,yAxisID:'y',spanGaps:true},
-      {type:'line',label:'Média Móvel 7 Dias',data:ma,borderColor:'#0F2942',backgroundColor:'transparent',fill:false,tension:0.3,pointRadius:0,pointHoverRadius:4,borderWidth:2,borderDash:[4,4],yAxisID:'y',spanGaps:true},
-    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:LEG,tooltip:{...TT,callbacks:{label:ctx=>ctx.datasetIndex===0?` Volume: ${ctx.parsed.y}`:ctx.datasetIndex===1?` Espera: ${U.fmtMin(ctx.parsed.y)}`:` Média Móvel 7d: ${U.fmtMin(ctx.parsed.y)}`}}},
-      scales:{x:{...SX,ticks:{...SX.ticks,maxTicksLimit:20,maxRotation:45,font:{size:9.5}}},
-        y:{...SY({callback:v=>U.fmtMinShort(v),color:'#C27803'}),title:{display:true,text:'Tempo',color:'#C27803',font:{size:11,weight:'600'}}},
-        y2:{position:'right',ticks:{color:'#3B6E8C'},grid:{display:false},title:{display:true,text:'Volume',color:'#3B6E8C',font:{size:11,weight:'600'}}}}}});
+    // 7-day moving average calculation for daily mode
+    const ma = [];
+    if (!isWeekly) {
+      for (let i = 0; i < series.length; i++) {
+        let sum = 0, count = 0;
+        for (let j = Math.max(0, i - 6); j <= i; j++) {
+          if (series[j].avgWait !== null) {
+            sum += series[j].avgWait;
+            count++;
+          }
+        }
+        ma.push(count > 0 ? +(sum / count).toFixed(1) : null);
+      }
+    }
+
+    // Update header KPIs & anomaly badge
+    const validSeries  = series.filter(d => d.avgWait !== null);
+    const avgWait      = validSeries.length ? U.avg(validSeries.map(d => d.avgWait)) : 0;
+    const avgVol       = Math.round(U.avg(series.map(d => d.volume)));
+    const inTargetPct  = validSeries.length ? Math.round(validSeries.filter(d => d.avgWait <= CONFIG.ANAHP.waitTarget).length / validSeries.length * 100) : 0;
+    const anomalyCount = series.filter(d => d.anomaly).length;
+
+    const badgeEl = document.getElementById('dailyAnomalyBadge');
+    if (badgeEl) {
+      badgeEl.className = anomalyCount > 0 ? 'fc-badge fc-badge-bad' : 'fc-badge fc-badge-ok';
+      badgeEl.textContent = anomalyCount > 0
+        ? `${anomalyCount} ${isWeekly ? (anomalyCount === 1 ? 'semana com pico' : 'semanas com pico') : (anomalyCount === 1 ? 'dia fora do padrão' : 'dias fora do padrão')} (> 2σ)`
+        : 'Fluxo estável (0 anomalias > 2σ)';
+    }
+
+    const statsEl = document.getElementById('dailyHeaderStats');
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <div class="dl-stat-pill"><span class="lbl">Espera média:</span><span class="val">${U.fmtMin(avgWait)}</span></div>
+        <div class="dl-stat-pill good"><span class="lbl">Na meta (≤${CONFIG.ANAHP.waitTarget}m):</span><span class="val">${inTargetPct}%</span></div>
+        <div class="dl-stat-pill"><span class="lbl">Volume médio/dia:</span><span class="val">${avgVol.toLocaleString('pt-BR')} atend.</span></div>
+      `;
+    }
+
+    const hintEl = document.getElementById('dailyVolWindowHint');
+    if (hintEl) {
+      hintEl.textContent = isWeekly
+        ? `Média diária por semana (${series.length} semanas)`
+        : `Exibindo ${series.length} ${series.length === 1 ? 'dia' : 'dias'}`;
+    }
+
+    const labels = series.map(d => d.label);
+    const openDayModal = idx => {
+      const target = series[idx]?.peakDay;
+      if (!target || !target.dateKey) return;
+      DayDetailModal.openFromCalendar(
+        target.dateKey,
+        target.date.getDate(),
+        target.date.getMonth() + 1,
+        target.dow,
+        State.filtered || State.data
+      );
+    };
+
+    const waitDatasets = [{
+      label: isWeekly ? 'Espera Média Semanal' : 'Espera Diária',
+      data: series.map(d => d.avgWait),
+      borderColor: isWeekly ? '#0F2942' : 'rgba(59, 110, 140, 0.58)',
+      backgroundColor: 'rgba(59, 110, 140, 0.06)',
+      fill: true,
+      tension: 0.25,
+      borderWidth: isWeekly ? 2.5 : 1.5,
+      pointRadius: series.map(d => d.anomaly ? 6 : (isWeekly ? 3.5 : 0)),
+      pointHoverRadius: 6,
+      pointBackgroundColor: series.map(d => d.anomaly ? '#B91C1C' : '#0F2942'),
+      pointBorderColor: '#FFFFFF',
+      pointBorderWidth: 2,
+      spanGaps: true
+    }];
+    if (!isWeekly) {
+      waitDatasets.push({
+        label: 'Média Móvel 7 Dias',
+        data: ma,
+        borderColor: '#0F2942',
+        backgroundColor: 'transparent',
+        fill: false,
+        tension: 0.35,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        borderWidth: 2.5,
+        spanGaps: true
+      });
+    }
+
+    State.charts.daily = new Chart(ctxW, {
+      type: 'line',
+      data: { labels, datasets: waitDatasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        onHover: (e, el) => {
+          e.native.target.style.cursor = el.length ? 'pointer' : 'default';
+        },
+        onClick: (_, elements) => {
+          if (elements.length) openDayModal(elements[0].index);
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            ...TT,
+            callbacks: {
+              label: c => {
+                const d = series[c.dataIndex];
+                if (c.datasetIndex === 0) {
+                  const extra = d.anomaly ? ` · ANOMALIA (+${d.z.toFixed(2)}σ) — clique para detalhar` : '';
+                  return ` Espera: ${U.fmtMin(c.parsed.y)} (${d.volume} atend.)${extra}`;
+                }
+                return ` Média Móvel 7d: ${U.fmtMin(c.parsed.y)}`;
+              }
+            }
+          },
+          annotation: {
+            annotations: {
+              safeBand: {
+                type: 'box',
+                yMin: 0,
+                yMax: CONFIG.ANAHP.waitTarget,
+                backgroundColor: 'rgba(47, 133, 90, 0.055)',
+                borderWidth: 0
+              },
+              targetLine: {
+                type: 'line',
+                yMin: CONFIG.ANAHP.waitTarget,
+                yMax: CONFIG.ANAHP.waitTarget,
+                borderColor: '#2F855A',
+                borderWidth: 1.8,
+                borderDash: [6, 4],
+                label: {
+                  display: true,
+                  content: `Meta ANAHP: ${CONFIG.ANAHP.waitTarget} min`,
+                  position: 'start',
+                  backgroundColor: '#ECFDF5',
+                  color: '#166534',
+                  borderColor: '#A7F3D0',
+                  borderWidth: 1,
+                  font: { family: 'Inter', size: 10, weight: '700' },
+                  padding: { x: 6, y: 2 },
+                  borderRadius: 4
+                }
+              }
+            }
+          }
+        },
+        scales: {
+          x: { display: false },
+          y: {
+            beginAtZero: true,
+            ...SY({ callback: v => U.fmtMinShort(v), font: { family: 'Inter', size: 10.5 } }),
+            grid: { color: '#F1F5F9' }
+          }
+        }
+      }
+    });
+
+    State.charts.dailyVol = new Chart(ctxV, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: isWeekly ? 'Volume Médio/Dia' : 'Volume Diário',
+          data: series.map(d => d.volume),
+          backgroundColor: series.map(d => d.anomaly ? 'rgba(185, 28, 28, 0.72)' : 'rgba(59, 110, 140, 0.68)'),
+          borderRadius: 3,
+          borderSkipped: false,
+          barPercentage: 0.78
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        onHover: (e, el) => {
+          e.native.target.style.cursor = el.length ? 'pointer' : 'default';
+        },
+        onClick: (_, elements) => {
+          if (elements.length) openDayModal(elements[0].index);
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            ...TT,
+            callbacks: {
+              label: c => ` ${isWeekly ? 'Média' : 'Volume'}: ${c.parsed.y.toLocaleString('pt-BR')} atend.`
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: '#64748B', maxTicksLimit: 12, maxRotation: 0, font: { family: 'Inter', size: 10 } }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: '#F8FAFC' },
+            ticks: { color: '#64748B', maxTicksLimit: 3, font: { family: 'Inter', size: 9.5 } }
+          }
+        }
+      }
+    });
   },
 
   weekday(data) {
@@ -868,41 +1145,257 @@ const Charts = {
   },
 
   forecast(daily) {
+    State.lastDaily = daily || [];
+    this._ensureAnnotation();
     this.kill('forecast');
-    const ctx=document.getElementById('chartForecast')?.getContext('2d');
-    if(!ctx) return;
-    const fc=KPI.forecast(daily, 30);
-    if(!fc) { ctx.canvas.closest('.chart-body').innerHTML='<p style="padding:20px;color:var(--text-3);text-align:center">Dados insuficientes para projeção (mínimo 14 dias com registro)</p>'; return; }
 
-    const histLabels = daily.slice(-60).map(d=>`${String(d.date.getDate()).padStart(2,'0')}/${String(d.date.getMonth()+1).padStart(2,'0')}`);
-    const histVals   = daily.slice(-60).map(d=>d.avgWait);
-    const fcLabels   = fc.predictions.map(p=>`${String(p.date.getDate()).padStart(2,'0')}/${String(p.date.getMonth()+1).padStart(2,'0')}`);
+    document.querySelectorAll('[data-fc-hist]').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.fcHist) === State.forecastHistDays);
+    });
+
+    const emptyEl    = document.getElementById('forecastEmpty');
+    const splitEl    = document.getElementById('forecastSplitWrap');
+    const trendBadge = document.getElementById('forecastTrendBadge');
+    const ctx        = document.getElementById('chartForecast')?.getContext('2d');
+
+    const fc = KPI.forecast(daily, 30);
+    if (!fc || !ctx) {
+      emptyEl?.classList.remove('hidden');
+      splitEl?.classList.add('hidden');
+      if (trendBadge) {
+        trendBadge.className = 'fc-badge fc-badge-warn';
+        trendBadge.textContent = 'Mín. 14 dias';
+      }
+      return;
+    }
+
+    emptyEl?.classList.add('hidden');
+    splitEl?.classList.remove('hidden');
+
+    const histSlice  = daily.slice(-State.forecastHistDays);
+    const histLabels = histSlice.map(d => `${String(d.date.getDate()).padStart(2, '0')}/${String(d.date.getMonth() + 1).padStart(2, '0')}`);
+    const histVals   = histSlice.map(d => d.avgWait);
+    const fcLabels   = fc.predictions.map(p => `${String(p.date.getDate()).padStart(2, '0')}/${String(p.date.getMonth() + 1).padStart(2, '0')}`);
     const allLabels  = [...histLabels, ...fcLabels];
-    const histData   = [...histVals, ...Array(fcLabels.length).fill(null)];
-    const fcData     = [...Array(histLabels.length).fill(null), ...fc.predictions.map(p=>p.value)];
-    const loData     = [...Array(histLabels.length).fill(null), ...fc.predictions.map(p=>p.lo)];
-    const hiData     = [...Array(histLabels.length).fill(null), ...fc.predictions.map(p=>p.hi)];
 
-    State.charts.forecast=new Chart(ctx,{type:'line',data:{labels:allLabels,datasets:[
-      {label:'Histórico',data:histData,borderColor:'#0F2942',backgroundColor:'rgba(15,41,66,0.06)',fill:true,tension:0.3,pointRadius:0,pointHoverRadius:5,borderWidth:2,spanGaps:false},
-      {label:'Projeção',data:fcData,borderColor:'#3B6E8C',backgroundColor:'rgba(59,110,140,0.08)',fill:false,tension:0.35,pointRadius:3.5,pointHoverRadius:6,borderWidth:2.5,borderDash:[],spanGaps:false},
-      {label:'Banda Superior',data:hiData,borderColor:'rgba(59,110,140,0.35)',backgroundColor:'rgba(59,110,140,0.12)',fill:'+1',tension:0.35,pointRadius:0,borderWidth:1,borderDash:[3,3]},
-      {label:'Banda Inferior',data:loData,borderColor:'rgba(59,110,140,0.35)',backgroundColor:'rgba(59,110,140,0.12)',fill:false,tension:0.35,pointRadius:0,borderWidth:1,borderDash:[3,3]},
-    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{...LEG,labels:{...LEG.labels,filter:i=>i.datasetIndex<2}},tooltip:{...TT,callbacks:{
-        label:ctx=>{ if(ctx.datasetIndex===0) return ` Histórico: ${U.fmtMin(ctx.parsed.y)}`; if(ctx.datasetIndex===1) return ` Projetado: ${U.fmtMin(ctx.parsed.y)}`; return ''; }
-      }}},
-      scales:{x:{...SX,ticks:{...SX.ticks,maxTicksLimit:18,maxRotation:45,font:{size:9.5}}},
-        y:{...SY({callback:v=>U.fmtMinShort(v)})}}}});
+    const splitIdx   = histSlice.length - 1;
+    const bridgeVal  = [...histVals].reverse().find(v => v !== null) ?? fc.last14Avg;
 
-    // Risk badges
-    const badgeEl=document.getElementById('forecastRiskBadges');
-    if(badgeEl){
-      const weeks=[0,7,14,21].map(s=>({label:s===0?'Próx. 7d':s===7?'7–14d':s===14?'14–21d':'21–30d',avg:U.avg(fc.predictions.slice(s,s+7).map(p=>p.value))}));
-      badgeEl.innerHTML=weeks.map(w=>{
-        const cls=w.avg<=CONFIG.ANAHP.waitTarget?'risk-ok':w.avg<=CONFIG.ANAHP.waitTarget*1.5?'risk-warn':'risk-bad';
-        return `<span class="risk-badge ${cls}">${w.label}: ${U.fmtMin(w.avg)}</span>`;
+    const histData = [...histVals, ...Array(fcLabels.length).fill(null)];
+    const fcData   = [...Array(splitIdx).fill(null), bridgeVal, ...fc.predictions.map(p => p.value)];
+    const hiData   = [...Array(splitIdx).fill(null), bridgeVal, ...fc.predictions.map(p => p.hi)];
+    const loData   = [...Array(splitIdx).fill(null), bridgeVal, ...fc.predictions.map(p => p.lo)];
+
+    State.charts.forecast = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: allLabels,
+        datasets: [
+          {
+            label: 'Banda Superior (80%)',
+            data: hiData,
+            borderColor: 'rgba(30, 64, 175, 0.28)',
+            backgroundColor: 'rgba(30, 64, 175, 0.12)',
+            fill: '+1',
+            tension: 0.32,
+            pointRadius: 0,
+            borderWidth: 1,
+            borderDash: [2, 3],
+            spanGaps: true
+          },
+          {
+            label: 'Banda Inferior (80%)',
+            data: loData,
+            borderColor: 'rgba(30, 64, 175, 0.28)',
+            backgroundColor: 'transparent',
+            fill: false,
+            tension: 0.32,
+            pointRadius: 0,
+            borderWidth: 1,
+            borderDash: [2, 3],
+            spanGaps: true
+          },
+          {
+            label: 'Histórico Real',
+            data: histData,
+            borderColor: '#0F2942',
+            backgroundColor: 'rgba(15, 41, 66, 0.06)',
+            fill: true,
+            tension: 0.28,
+            pointRadius: 0,
+            pointHoverRadius: 4.5,
+            borderWidth: 2,
+            spanGaps: true
+          },
+          {
+            label: 'Projeção 30 dias',
+            data: fcData,
+            borderColor: '#1E40AF',
+            backgroundColor: 'transparent',
+            fill: false,
+            tension: 0.32,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHoverBackgroundColor: '#1E40AF',
+            borderWidth: 2.5,
+            borderDash: [6, 4],
+            spanGaps: true
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            ...TT,
+            callbacks: {
+              label: c => {
+                if (c.datasetIndex === 2) return ` Histórico: ${U.fmtMin(c.parsed.y)}`;
+                if (c.datasetIndex === 3) {
+                  const predIdx = c.dataIndex - splitIdx - 1;
+                  if (predIdx >= 0 && fc.predictions[predIdx]) {
+                    const p = fc.predictions[predIdx];
+                    return ` Projetado: ${U.fmtMin(p.value)} (faixa ${Math.round(p.lo)}–${Math.round(p.hi)}m)`;
+                  }
+                  return ` Ponto atual (Hoje): ${U.fmtMin(c.parsed.y)}`;
+                }
+                return '';
+              }
+            }
+          },
+          annotation: {
+            annotations: {
+              futureZone: {
+                type: 'box',
+                xMin: splitIdx,
+                xMax: allLabels.length - 1,
+                backgroundColor: 'rgba(239, 246, 255, 0.55)',
+                borderWidth: 0
+              },
+              todayLine: {
+                type: 'line',
+                xMin: splitIdx,
+                xMax: splitIdx,
+                borderColor: '#64748B',
+                borderWidth: 1.5,
+                borderDash: [4, 4],
+                label: {
+                  display: true,
+                  content: 'Hoje',
+                  position: 'start',
+                  backgroundColor: '#0F2942',
+                  color: '#FFFFFF',
+                  font: { family: 'Inter', size: 10, weight: '700' },
+                  padding: { x: 6, y: 2 },
+                  borderRadius: 4
+                }
+              },
+              anahpTarget: {
+                type: 'line',
+                yMin: CONFIG.ANAHP.waitTarget,
+                yMax: CONFIG.ANAHP.waitTarget,
+                borderColor: '#2F855A',
+                borderWidth: 1.8,
+                borderDash: [6, 4],
+                label: {
+                  display: true,
+                  content: `Meta ANAHP: ${CONFIG.ANAHP.waitTarget} min`,
+                  position: 'start',
+                  backgroundColor: '#ECFDF5',
+                  color: '#166534',
+                  borderColor: '#A7F3D0',
+                  borderWidth: 1,
+                  font: { family: 'Inter', size: 10, weight: '700' },
+                  padding: { x: 6, y: 2 },
+                  borderRadius: 4
+                }
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ...SX, ticks: { ...SX.ticks, maxTicksLimit: 12, maxRotation: 0, font: { family: 'Inter', size: 10.5 } }, grid: { display: false } },
+          y: { beginAtZero: true, ...SY({ callback: v => U.fmtMinShort(v), font: { family: 'Inter', size: 10.5 } }), grid: { color: '#F1F5F9' } }
+        }
+      }
+    });
+
+    // Executive Side Panel (Weekly Scale Summary)
+    const roundedDelta = Math.round(fc.deltaMin);
+    const deltaLabel   = roundedDelta > 0 ? `+${roundedDelta} min` : roundedDelta < 0 ? `${roundedDelta} min` : 'Estável';
+    if (trendBadge) {
+      trendBadge.className = fc.trend === 'alta' ? 'fc-badge fc-badge-warn' : fc.trend === 'baixa' ? 'fc-badge fc-badge-ok' : 'fc-badge fc-badge-ok';
+      trendBadge.textContent = fc.trend === 'alta'
+        ? `Tendência: Alta (${deltaLabel})`
+        : fc.trend === 'baixa'
+          ? `Tendência: Melhora (${deltaLabel})`
+          : 'Tendência: Estável';
+    }
+
+    const bannerEl = document.getElementById('forecastTrendBanner');
+    if (bannerEl) {
+      const iconCls = fc.trend === 'alta' ? 'is-up' : fc.trend === 'baixa' ? 'is-down' : '';
+      const iconSvg = fc.trend === 'alta'
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 17 5-5 4 4 5-6M17 10h4v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        : fc.trend === 'baixa'
+          ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 5 5 4-4 5 6M17 14h4v-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+          : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-4-4 4 4-4 4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const badgeCls = fc.fcAvg <= CONFIG.ANAHP.waitTarget ? 'fc-badge-ok' : fc.fcAvg <= CONFIG.ANAHP.waitTarget * 1.25 ? 'fc-badge-warn' : 'fc-badge-bad';
+      bannerEl.innerHTML = `
+        <div class="fc-trend-left">
+          <div class="fc-trend-icon ${iconCls}">${iconSvg}</div>
+          <div>
+            <strong>Dia de maior pressão: ${fc.peakDow}</strong>
+            <span>Média prevista 30d: ${U.fmtMin(fc.fcAvg)} (últ. 14d: ${U.fmtMin(fc.last14Avg)})</span>
+          </div>
+        </div>
+        <span class="fc-badge ${badgeCls}">${deltaLabel}</span>
+      `;
+    }
+
+    const weekDefs = [
+      { name: 'Semana 1', sub: 'Próx. 7 dias', slice: fc.predictions.slice(0, 7) },
+      { name: 'Semana 2', sub: '8 a 14 dias',  slice: fc.predictions.slice(7, 14) },
+      { name: 'Semana 3', sub: '15 a 21 dias', slice: fc.predictions.slice(14, 21) },
+      { name: 'Semana 4', sub: '22 a 30 dias', slice: fc.predictions.slice(21, 30) }
+    ];
+    const weekStats = weekDefs.map(w => {
+      const avg = w.slice.length ? U.avg(w.slice.map(p => p.value)) : fc.fcAvg;
+      const lo  = w.slice.length ? Math.min(...w.slice.map(p => p.lo)) : fc.fcAvg;
+      const hi  = w.slice.length ? Math.max(...w.slice.map(p => p.hi)) : fc.fcAvg;
+      return { ...w, avg, lo, hi };
+    });
+
+    const rowsEl = document.getElementById('forecastWeekRows');
+    if (rowsEl) {
+      rowsEl.innerHTML = weekStats.map(w => {
+        const cls = w.avg <= CONFIG.ANAHP.waitTarget ? 'fc-badge-ok' : w.avg <= CONFIG.ANAHP.waitTarget * 1.25 ? 'fc-badge-warn' : 'fc-badge-bad';
+        const st  = w.avg <= CONFIG.ANAHP.waitTarget ? 'Na meta' : w.avg <= CONFIG.ANAHP.waitTarget * 1.25 ? 'Atenção' : 'Acima';
+        return `
+          <div class="fc-week-row">
+            <div>
+              <div class="fc-week-name">${w.name}</div>
+              <div class="fc-week-range">${w.sub} · faixa ${Math.round(w.lo)}–${Math.round(w.hi)}m</div>
+            </div>
+            <div class="fc-week-val">${U.fmtMin(w.avg)}</div>
+            <span class="fc-badge ${cls}">${st}</span>
+          </div>
+        `;
       }).join('');
+    }
+
+    const noteEl = document.getElementById('forecastScaleNote');
+    if (noteEl) {
+      const weeksAbove = weekStats.filter(w => w.avg > CONFIG.ANAHP.waitTarget).length;
+      if (weeksAbove === 0) {
+        noteEl.innerHTML = `<strong>Cenário sob controle:</strong> Todas as 4 semanas projetadas permanecem dentro da Meta ANAHP (≤ ${CONFIG.ANAHP.waitTarget} min). Manter escala padrão, com atenção preventiva em <strong>${fc.peakDow}</strong>.`;
+      } else {
+        const firstWarn = weekStats.find(w => w.avg > CONFIG.ANAHP.waitTarget);
+        noteEl.innerHTML = `<strong>Ação sugerida para escala:</strong> Previsão acima da meta em <strong>${weeksAbove}</strong> de 4 semanas (a partir da <strong>${firstWarn.name}</strong>). Priorizar reforço médico em <strong>${fc.peakDow}</strong> nos horários de pico do Mapa de Calor.`;
+      }
     }
   },
 
@@ -2177,47 +2670,159 @@ const PrintCharts = {
   },
 
   daily(daily) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 420;
-    const ctx = canvas.getContext('2d');
-    if (!daily.length) return '';
+    if (!daily || !daily.length) return '';
 
-    const labels = daily.map(d => `${String(d.date.getDate()).padStart(2, '0')}/${String(d.date.getMonth() + 1).padStart(2, '0')}`);
-    const ma = [];
-    for (let i = 0; i < daily.length; i++) {
-      let sum = 0, count = 0;
-      for (let j = Math.max(0, i - 6); j <= i; j++) {
-        if (daily[j].avgWait !== null) { sum += daily[j].avgWait; count++; }
+    const validAll = daily.filter(d => d.avgWait !== null).map(d => d.avgWait);
+    const meanAll  = validAll.length ? U.avg(validAll) : 0;
+    const sdAll    = validAll.length ? U.std(validAll) : 0;
+    const flagged  = daily.map(d => {
+      const z = d.avgWait !== null ? (d.avgWait - meanAll) / (sdAll || 1) : 0;
+      return { ...d, z, anomaly: d.avgWait !== null && z > 2 };
+    });
+
+    const isWeekly = flagged.length > 120;
+    let series = [];
+    if (isWeekly) {
+      for (let i = 0; i < flagged.length; i += 7) {
+        const chunk = flagged.slice(i, i + 7);
+        if (!chunk.length) continue;
+        const ww = chunk.filter(x => x.avgWait !== null);
+        const fLbl = `${String(chunk[0].date.getDate()).padStart(2, '0')}/${String(chunk[0].date.getMonth() + 1).padStart(2, '0')}`;
+        const lLbl = `${String(chunk[chunk.length - 1].date.getDate()).padStart(2, '0')}/${String(chunk[chunk.length - 1].date.getMonth() + 1).padStart(2, '0')}`;
+        series.push({
+          label: fLbl === lLbl ? fLbl : `${fLbl}–${lLbl}`,
+          avgWait: ww.length ? +U.avg(ww.map(x => x.avgWait)).toFixed(1) : null,
+          volume: Math.round(U.avg(chunk.map(x => x.volume))),
+          anomaly: chunk.some(x => x.anomaly)
+        });
       }
-      ma.push(count > 0 ? +(sum / count).toFixed(1) : null);
+    } else {
+      series = flagged.slice(-90).map(d => ({
+        ...d,
+        label: `${String(d.date.getDate()).padStart(2, '0')}/${String(d.date.getMonth() + 1).padStart(2, '0')}`
+      }));
     }
 
-    const chart = new Chart(ctx, {
-      type: 'bar',
-      plugins: [printBgPlugin],
-      data: {
-        labels,
-        datasets: [
-          { type: 'bar', label: 'Volume Diário', data: daily.map(d => d.volume), backgroundColor: 'rgba(59, 110, 140, 0.35)', borderColor: '#3B6E8C', borderWidth: 1, borderRadius: 2, yAxisID: 'y2' },
-          { type: 'line', label: 'Espera Média', data: daily.map(d => d.avgWait), borderColor: '#B45309', backgroundColor: 'transparent', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2, yAxisID: 'y', spanGaps: true },
-          { type: 'line', label: 'Média Móvel 7 Dias', data: ma, borderColor: '#0F2942', backgroundColor: 'transparent', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2.2, borderDash: [5, 4], yAxisID: 'y', spanGaps: true }
-        ]
+    const ma = [];
+    if (!isWeekly) {
+      for (let i = 0; i < series.length; i++) {
+        let sum = 0, count = 0;
+        for (let j = Math.max(0, i - 6); j <= i; j++) {
+          if (series[j].avgWait !== null) { sum += series[j].avgWait; count++; }
+        }
+        ma.push(count > 0 ? +(sum / count).toFixed(1) : null);
+      }
+    }
+
+    const labels = series.map(d => d.label);
+
+    const topCanvas = document.createElement('canvas');
+    topCanvas.width = 1200;
+    topCanvas.height = 300;
+    const topDatasets = [
+      {
+        label: isWeekly ? 'Espera Média Semanal' : 'Espera Diária',
+        data: series.map(d => d.avgWait),
+        borderColor: isWeekly ? '#0F2942' : 'rgba(59, 110, 140, 0.65)',
+        backgroundColor: 'rgba(59, 110, 140, 0.08)',
+        fill: true,
+        tension: 0.25,
+        pointRadius: series.map(d => d.anomaly ? 5.5 : (isWeekly ? 3 : 0)),
+        pointBackgroundColor: series.map(d => d.anomaly ? '#B91C1C' : '#0F2942'),
+        pointBorderColor: '#FFFFFF',
+        pointBorderWidth: 1.5,
+        borderWidth: isWeekly ? 2.4 : 1.6,
+        spanGaps: true
       },
+      ...(!isWeekly ? [{
+        label: 'Média Móvel 7 Dias',
+        data: ma,
+        borderColor: '#0F2942',
+        backgroundColor: 'transparent',
+        fill: false,
+        tension: 0.35,
+        pointRadius: 0,
+        borderWidth: 2.5,
+        spanGaps: true
+      }] : []),
+      {
+        label: `Meta ANAHP (${CONFIG.ANAHP.waitTarget} min)`,
+        data: labels.map(() => CONFIG.ANAHP.waitTarget),
+        borderColor: '#166534',
+        backgroundColor: 'transparent',
+        fill: false,
+        pointRadius: 0,
+        borderWidth: 1.8,
+        borderDash: [6, 4]
+      }
+    ];
+
+    const topChart = new Chart(topCanvas.getContext('2d'), {
+      type: 'line',
+      plugins: [printBgPlugin],
+      data: { labels, datasets: topDatasets },
       options: {
         responsive: false,
         animation: false,
-        plugins: { legend: { display: true, labels: { color: '#0F172A', font: { family: 'Inter', size: 11, weight: '600' }, usePointStyle: true, padding: 14 } } },
+        plugins: {
+          legend: { display: true, labels: { color: '#0F172A', font: { family: 'Inter', size: 11, weight: '600' }, usePointStyle: true, padding: 14 } }
+        },
         scales: {
-          x: { ticks: { color: '#475569', font: { family: 'Inter', size: 10 }, maxTicksLimit: 20, maxRotation: 45 }, grid: { color: '#E2E8F0' } },
-          y: { ticks: { color: '#B45309', font: { family: 'Inter', size: 11 }, callback: v => U.fmtMinShort(v) }, grid: { color: '#E2E8F0' }, title: { display: true, text: 'Tempo', color: '#B45309', font: { family: 'Inter', size: 11, weight: 'bold' } } },
-          y2: { position: 'right', ticks: { color: '#3B6E8C', font: { family: 'Inter', size: 11 } }, grid: { display: false }, title: { display: true, text: 'Volume', color: '#3B6E8C', font: { family: 'Inter', size: 11, weight: 'bold' } } }
+          x: { display: false },
+          y: {
+            beginAtZero: true,
+            ticks: { color: '#475569', font: { family: 'Inter', size: 11 }, callback: v => U.fmtMinShort(v) },
+            grid: { color: '#E2E8F0' },
+            title: { display: true, text: 'Tempo de Espera', color: '#0F2942', font: { family: 'Inter', size: 11, weight: 'bold' } }
+          }
         }
       }
     });
 
-    const img = canvas.toDataURL('image/png');
-    chart.destroy();
+    const botCanvas = document.createElement('canvas');
+    botCanvas.width = 1200;
+    botCanvas.height = 160;
+    const botChart = new Chart(botCanvas.getContext('2d'), {
+      type: 'bar',
+      plugins: [printBgPlugin],
+      data: {
+        labels,
+        datasets: [{
+          label: isWeekly ? 'Volume Médio/Dia' : 'Volume Diário',
+          data: series.map(d => d.volume),
+          backgroundColor: series.map(d => d.anomaly ? 'rgba(185, 28, 28, 0.72)' : 'rgba(59, 110, 140, 0.72)'),
+          borderRadius: 2,
+          barPercentage: 0.78
+        }]
+      },
+      options: {
+        responsive: false,
+        animation: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#475569', font: { family: 'Inter', size: 10 }, maxTicksLimit: 15, maxRotation: 0 }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: '#3B6E8C', font: { family: 'Inter', size: 10 }, maxTicksLimit: 3 },
+            grid: { color: '#F1F5F9' },
+            title: { display: true, text: 'Volume', color: '#3B6E8C', font: { family: 'Inter', size: 10.5, weight: 'bold' } }
+          }
+        }
+      }
+    });
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = 1200;
+    outCanvas.height = 460;
+    const outCtx = outCanvas.getContext('2d');
+    outCtx.fillStyle = '#FFFFFF';
+    outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+    outCtx.drawImage(topCanvas, 0, 0);
+    outCtx.drawImage(botCanvas, 0, 300);
+
+    const img = outCanvas.toDataURL('image/png');
+    topChart.destroy();
+    botChart.destroy();
     return img;
   },
 
@@ -3570,7 +4175,7 @@ const PrintEngine = {
   <section class="section page-break">
     <div class="section-head">
       <h2>5. Evolução Diária e Top 10 Dias Críticos</h2>
-      <span>Volume diário e espera média (média móvel 7 dias)</span>
+      <span>Série histórica de espera (ficha &rarr; médico), desvios (&gt; 2&sigma;) e volume assistencial</span>
     </div>
     <div class="card">
       <img src="${dailyImg}" class="chart-img" alt="Evolução Diária">
@@ -3817,8 +4422,6 @@ const UI = {
     if(di) di.innerHTML=`<strong>${data.length.toLocaleString('pt-BR')}</strong> atendimentos · <strong>${periodText}</strong>${label ? ' · ' + label : ''}`;
     const badge=document.getElementById('trendBadge');
     if(badge) badge.textContent=periodText;
-    const daily=document.getElementById('dailyBadge');
-    if(daily) daily.textContent=periodText;
   },
   setCompareMode(on) {
     document.getElementById('compareModeBadge')?.classList[on?'remove':'add']('hidden');
