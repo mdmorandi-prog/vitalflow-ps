@@ -50,7 +50,8 @@ module.exports = async (req, res) => {
           dayMedTriageWait: row.day_med_triage_wait,
           dayMedTriageToDoc: row.day_med_triage_to_doc,
           dayMedWait: row.day_med_wait,
-          dayMedStayTime: row.day_med_stay_time
+          dayMedStayTime: row.day_med_stay_time,
+          riskLevel: row.risk_level || 'Não classificado'
         };
 
         if (row.is_base) {

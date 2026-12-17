@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 
 <body>
@@ -243,6 +243,9 @@
             <select id="filterSpecialty" class="filter-select" aria-label="Filtrar por especialidade">
               <option value="all">Todas as Especialidades</option>
             </select>
+            <select id="filterRisk" class="filter-select" aria-label="Filtrar por classificação de risco">
+              <option value="all">Todas as Classificações</option>
+            </select>
             <button id="btnResetFilters" type="button" class="btn-reset-filters hidden" title="Limpar todos os filtros">✕ Limpar filtros</button>
           </div>
         </div>
@@ -332,6 +335,50 @@
             <div class="kpi-label">Melhor Mês</div>
             <div class="kpi-value" id="kpiBestMonthValue">—</div>
             <div class="kpi-target" id="kpiBestMonthTarget">Menor tempo médio</div>
+          </div>
+        </section>
+
+        <!-- ==================== CLASSIFICAÇÃO DE RISCO (MANCHESTER) ==================== -->
+        <section class="bento-grid bento-row" id="manchesterSection" data-view="overview">
+          <div class="chart-card bento-span-12">
+            <div class="chart-header">
+              <div>
+                <h3>
+                  Classificação de Risco — Protocolo de Manchester
+                  <span id="riskActiveBadge"></span>
+                </h3>
+                <p>Distribuição assistencial, espera triagem → médico e aderência à meta clínica — clique em uma cor para filtrar os pacientes</p>
+              </div>
+              <div class="chart-header-actions">
+                <button id="btnResetRiskCard" type="button" class="btn-risk-reset hidden" onclick="RiskPanel.toggle('all')">Mostrar Todas</button>
+                <button id="btnJumpRiskAudit" type="button" class="btn-risk-audit-jump hidden" onclick="RiskPanel.jumpToAudit()">
+                  Ver <span id="riskJumpCount">0</span> pacientes na Auditoria &rarr;
+                </button>
+              </div>
+            </div>
+
+            <div class="risk-card-body">
+              <div id="riskLegacyNotice" class="risk-legacy-notice hidden">
+                <strong>Classificação de Risco ainda não recebida nesta base:</strong> importe o CSV atualizado com a coluna <code>CLASSIFICACAO_RISCO</code> para habilitar a segmentação interativa pelas cores do Protocolo de Manchester.
+              </div>
+
+              <div id="riskContentWrap" style="display:flex;flex-direction:column;gap:14px;">
+                <div class="risk-bar-wrap">
+                  <div class="risk-bar-caption">
+                    <span>Distribuição Proporcional por Prioridade Clínica</span>
+                    <span id="riskBarTotal">—</span>
+                  </div>
+                  <div class="risk-stacked-bar" id="riskStackedBar" role="group" aria-label="Barra proporcional de classificação de risco"></div>
+                </div>
+
+                <div class="risk-cards-grid" id="riskCardsGrid"></div>
+
+                <div class="risk-aux-row hidden" id="riskAuxRow">
+                  <span class="risk-aux-label">Registros auxiliares sem prioridade Manchester ativa:</span>
+                  <div class="risk-aux-chips" id="riskAuxChips"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -884,11 +931,14 @@
               </div>
             </div>
 
+            <div class="audit-risk-bar hidden" id="auditRiskChips" role="group" aria-label="Filtrar auditoria por classificação de risco"></div>
+
             <div class="table-container" style="max-height: none; overflow-x: auto;">
               <table class="data-table" id="auditTable">
                 <thead>
                   <tr>
                     <th>Paciente, Esp. &amp; Convênio</th>
+                    <th>Classificação</th>
                     <th>Entrada (Data/Hora)</th>
                     <th>Jornada Assistencial</th>
                     <th>Tempos (Fila / Total)</th>
@@ -1031,6 +1081,10 @@
       </div>
       <div class="modal-body" style="padding-top: 16px;">
         <h4 id="auditPatientName" class="audit-modal-name">—</h4>
+        <div class="audit-modal-risk-wrap">
+          <span id="auditPatientRiskBadge"></span>
+          <span id="auditPatientRiskSla" class="audit-modal-risk-sla"></span>
+        </div>
         <p class="audit-modal-meta">
           Atendimento: <span id="auditPatientId" class="audit-modal-id">—</span> &bull;
           Convênio: <span id="auditPatientConvenio" class="audit-modal-conv">—</span>
@@ -1119,7 +1173,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 
 </html>

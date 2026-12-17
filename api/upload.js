@@ -58,7 +58,8 @@ module.exports = async (req, res) => {
           day_med_triage_wait INT,
           day_med_triage_to_doc INT,
           day_med_wait INT,
-          day_med_stay_time INT
+          day_med_stay_time INT,
+          risk_level VARCHAR
         );
       `);
       
@@ -81,7 +82,8 @@ module.exports = async (req, res) => {
         'ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS day_med_triage_wait INT',
         'ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS day_med_triage_to_doc INT',
         'ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS day_med_wait INT',
-        'ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS day_med_stay_time INT'
+        'ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS day_med_stay_time INT',
+        'ALTER TABLE atendimentos ADD COLUMN IF NOT EXISTS risk_level VARCHAR'
       ];
       
       for (const query of alterQueries) {
@@ -126,6 +128,7 @@ module.exports = async (req, res) => {
         const dayMedTriageToDocs = [];
         const dayMedWaits = [];
         const dayMedStayTimes = [];
+        const riskLevels = [];
 
         data.forEach(d => {
           ids.push(d.id || null);
@@ -157,6 +160,7 @@ module.exports = async (req, res) => {
           dayMedTriageToDocs.push(d.dayMedTriageToDoc !== null && d.dayMedTriageToDoc !== undefined ? parseInt(d.dayMedTriageToDoc, 10) : null);
           dayMedWaits.push(d.dayMedWait !== null && d.dayMedWait !== undefined ? parseInt(d.dayMedWait, 10) : null);
           dayMedStayTimes.push(d.dayMedStayTime !== null && d.dayMedStayTime !== undefined ? parseInt(d.dayMedStayTime, 10) : null);
+          riskLevels.push(d.riskLevel || 'Não classificado');
         });
 
         // 4. Perform standard batch insert without strict unique constraints (which could fail ON CONFLICT)
@@ -165,13 +169,13 @@ module.exports = async (req, res) => {
             id, name, dow, date, month, day, year, specialty, entry_hour, entry_time, wait_time, stay_time, is_base,
             tipo_convenio, convenio, week_of_month, destination, exit_hour, exit_time, triage_wait, triage_to_doc_wait,
             sala_vermelha_time, soroterapia_time, sutura_time, day_total_att, day_med_triage_wait,
-            day_med_triage_to_doc, day_med_wait, day_med_stay_time
+            day_med_triage_to_doc, day_med_wait, day_med_stay_time, risk_level
           )
           SELECT * FROM UNNEST(
             $1::varchar[], $2::varchar[], $3::varchar[], $4::timestamptz[], $5::int[], $6::int[], 
             $7::int[], $8::varchar[], $9::int[], $10::varchar[], $11::int[], $12::int[], $13::boolean[],
             $14::varchar[], $15::varchar[], $16::int[], $17::varchar[], $18::int[], $19::varchar[], $20::int[], $21::int[],
-            $22::int[], $23::int[], $24::int[], $25::int[], $26::int[], $27::int[], $28::int[], $29::int[]
+            $22::int[], $23::int[], $24::int[], $25::int[], $26::int[], $27::int[], $28::int[], $29::int[], $30::varchar[]
           );
         `;
 
@@ -179,7 +183,7 @@ module.exports = async (req, res) => {
           ids, names, dows, dates, months, days, years, specialties, entryHours, entryTimes, waitTimes, stayTimes, isBases,
           tipoConvenios, convenios, weekOfMonths, destinations, exitHours, exitTimes, triageWaits, triageToDocWaits,
           salaVermelhaTimes, soroterapiaTimes, suturaTimes, dayTotalAtts, dayMedTriageWaits,
-          dayMedTriageToDocs, dayMedWaits, dayMedStayTimes
+          dayMedTriageToDocs, dayMedWaits, dayMedStayTimes, riskLevels
         ];
 
         await client.query(insertQuery, values);

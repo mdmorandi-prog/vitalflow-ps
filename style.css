@@ -36,6 +36,43 @@
   --danger-soft:     #FEF2F2;
   --danger-border:   #FECACA;
 
+  /* Manchester Risk Protocol Tokens (WCAG 2.2 AA) */
+  --risk-red:           #DC2626;
+  --risk-red-soft:      #FEF2F2;
+  --risk-red-border:    #FECACA;
+  --risk-red-text:      #991B1B;
+
+  --risk-orange:        #EA580C;
+  --risk-orange-soft:   #FFF7ED;
+  --risk-orange-border: #FED7AA;
+  --risk-orange-text:   #9A3412;
+
+  --risk-yellow:        #EAB308;
+  --risk-yellow-bar:    #FACC15;
+  --risk-yellow-soft:   #FEFCE8;
+  --risk-yellow-border: #FDE047;
+  --risk-yellow-text:   #422006;
+
+  --risk-green:         #16A34A;
+  --risk-green-soft:    #F0FDF4;
+  --risk-green-border:  #BBF7D0;
+  --risk-green-text:    #166534;
+
+  --risk-blue:          #0284C7;
+  --risk-blue-soft:     #F0F9FF;
+  --risk-blue-border:   #BAE6FD;
+  --risk-blue-text:     #075985;
+
+  --risk-white:         #CBD5E1;
+  --risk-white-soft:    #F8FAFC;
+  --risk-white-border:  #CBD5E1;
+  --risk-white-text:    #334155;
+
+  --risk-none:          #64748B;
+  --risk-none-soft:     #F1F5F9;
+  --risk-none-border:   #CBD5E1;
+  --risk-none-text:     #475569;
+
   /* Typography (WCAG 2.2 AA contrast >= 4.5:1) */
   --text-1:          #0F172A;
   --text-2:          #334155;
@@ -2385,6 +2422,348 @@ input, select, button { font-family: inherit; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* ==================== PROTOCOLO DE MANCHESTER ==================== */
+.risk-card-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.risk-legacy-notice {
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.risk-legacy-notice strong { color: var(--oxford); }
+
+.risk-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.risk-bar-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.risk-stacked-bar {
+  height: 32px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  background: var(--bg-muted);
+  padding: 2px;
+  border: 1px solid var(--border);
+}
+.risk-seg {
+  border: none;
+  height: 100%;
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: var(--tr);
+}
+.risk-seg:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+.risk-seg.is-dimmed { opacity: 0.34; }
+.risk-seg.is-selected {
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px var(--oxford);
+  z-index: 2;
+}
+
+.risk-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.risk-card-btn {
+  text-align: left;
+  font-family: inherit;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--risk-accent);
+  border-radius: 10px;
+  padding: 12px 13px;
+  cursor: pointer;
+  transition: var(--tr);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.risk-card-btn:hover {
+  border-color: var(--risk-accent);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+.risk-card-btn:focus-visible {
+  outline: 2px solid var(--oxford);
+  outline-offset: 2px;
+}
+.risk-card-btn.is-dimmed { opacity: 0.44; }
+.risk-card-btn.is-selected {
+  border-color: var(--oxford);
+  border-top-width: 5px;
+  box-shadow: 0 0 0 2px var(--oxford), var(--shadow-sm);
+  background: #FAFBFD;
+}
+.rc-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.rc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--risk-accent);
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  flex-shrink: 0;
+}
+.rc-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+.rc-sla {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.rc-metrics {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.rc-vol {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--oxford);
+  letter-spacing: -0.4px;
+}
+.rc-pct {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.rc-wait-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.rc-mini-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+.rc-mini-val {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+.rc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.risk-aux-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  background: #FAFBFD;
+  border: 1px dashed var(--border-strong);
+  border-radius: 9px;
+}
+.risk-aux-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.risk-aux-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aux-chip-btn {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: var(--tr);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.aux-chip-btn:hover { border-color: var(--oxford); background: var(--bg-subtle); }
+.aux-chip-btn.is-selected {
+  background: var(--oxford);
+  color: #FFFFFF;
+  border-color: var(--oxford);
+}
+.aux-chip-btn.is-dimmed { opacity: 0.45; }
+
+.btn-risk-audit-jump {
+  border: 1px solid var(--oxford);
+  background: var(--oxford);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: var(--tr);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.btn-risk-audit-jump:hover { background: var(--oxford-hover); }
+.btn-risk-reset {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: var(--tr);
+}
+.btn-risk-reset:hover { background: var(--bg-subtle); color: var(--text-1); }
+
+/* Badges semânticas reutilizáveis */
+.risk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.risk-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.rb-vermelho { background: var(--risk-red-soft); border-color: var(--risk-red-border); color: var(--risk-red-text); }
+.rb-vermelho .risk-badge-dot { background: var(--risk-red); }
+.rb-laranja  { background: var(--risk-orange-soft); border-color: var(--risk-orange-border); color: var(--risk-orange-text); }
+.rb-laranja .risk-badge-dot { background: var(--risk-orange); }
+.rb-amarelo  { background: var(--risk-yellow-soft); border-color: var(--risk-yellow-border); color: var(--risk-yellow-text); }
+.rb-amarelo .risk-badge-dot { background: #CA8A04; }
+.rb-verde    { background: var(--risk-green-soft); border-color: var(--risk-green-border); color: var(--risk-green-text); }
+.rb-verde .risk-badge-dot { background: var(--risk-green); }
+.rb-azul     { background: var(--risk-blue-soft); border-color: var(--risk-blue-border); color: var(--risk-blue-text); }
+.rb-azul .risk-badge-dot { background: var(--risk-blue); }
+.rb-branco   { background: var(--risk-white-soft); border-color: var(--risk-white-border); color: var(--risk-white-text); }
+.rb-branco .risk-badge-dot { background: #FFFFFF; border: 1px solid #94A3B8; }
+.rb-none     { background: var(--risk-none-soft); border-color: var(--risk-none-border); color: var(--risk-none-text); }
+.rb-none .risk-badge-dot { background: var(--risk-none); }
+
+/* Barra rápida de cores na Auditoria */
+.audit-risk-bar {
+  padding: 10px 18px;
+  background: #FAFBFD;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.audit-risk-chip {
+  border: 1px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: var(--tr);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.audit-risk-chip:hover { border-color: var(--oxford); color: var(--text-1); }
+.audit-risk-chip.active {
+  background: var(--oxford);
+  color: #FFFFFF;
+  border-color: var(--oxford);
+  font-weight: 700;
+}
+.audit-modal-risk-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.audit-modal-risk-sla {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+@media (max-width: 1180px) {
+  .risk-cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .risk-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .risk-cards-grid { grid-template-columns: 1fr; }
+}
 
 /* ==================== PDF PRINT ==================== */
 @media print {

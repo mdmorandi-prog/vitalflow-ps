@@ -19,6 +19,19 @@ const CONFIG = {
   MONTHS_SHORT: ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'],
   WEEKDAYS:     ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'],
   SHIFTS:       [{ label:'Manhã', hours:[6,7,8,9,10,11] },{ label:'Tarde', hours:[12,13,14,15,16,17] },{ label:'Noite', hours:[18,19,20,21,22,23] }],
+  MANCHESTER: {
+    MAIN: ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Azul'],
+    ALL:  ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Azul', 'Branco', 'Não classificado'],
+    META: {
+      'Vermelho':         { priority: 'Emergência',     targetMin: 0,   slaLabel: 'Imediato (0 min)',   accent: '#DC2626', segBg: '#DC2626', segText: '#FFFFFF', cls: 'rb-vermelho', aux: false },
+      'Laranja':          { priority: 'Muito Urgente',  targetMin: 10,  slaLabel: 'Meta ≤ 10 min',     accent: '#EA580C', segBg: '#EA580C', segText: '#FFFFFF', cls: 'rb-laranja',  aux: false },
+      'Amarelo':          { priority: 'Urgente',        targetMin: 60,  slaLabel: 'Meta ≤ 60 min',     accent: '#EAB308', segBg: '#FACC15', segText: '#422006', cls: 'rb-amarelo',  aux: false },
+      'Verde':            { priority: 'Pouco Urgente',  targetMin: 120, slaLabel: 'Meta ≤ 120 min',    accent: '#16A34A', segBg: '#16A34A', segText: '#FFFFFF', cls: 'rb-verde',    aux: false },
+      'Azul':             { priority: 'Não Urgente',    targetMin: 240, slaLabel: 'Meta ≤ 240 min',    accent: '#0284C7', segBg: '#0284C7', segText: '#FFFFFF', cls: 'rb-azul',     aux: false },
+      'Branco':           { priority: 'Sem Avaliação',  targetMin: 30,  slaLabel: 'Ref. ≤ 30 min',     accent: '#94A3B8', segBg: '#CBD5E1', segText: '#1E293B', cls: 'rb-branco',   aux: true },
+      'Não classificado': { priority: 'Sem Registro',   targetMin: 30,  slaLabel: 'Ref. ≤ 30 min',     accent: '#64748B', segBg: '#64748B', segText: '#FFFFFF', cls: 'rb-none',     aux: true }
+    }
+  },
 };
 
 // ================================================================
@@ -28,9 +41,10 @@ const State = {
   user: null,
   data: null,       // current period
   baseData: null,   // comparison year
+  preRiskFiltered: null,
   filtered: null,
   charts: {},
-  filters: { month: 'all', specialty: 'all', convenio: 'TODOS' },
+  filters: { month: 'all', specialty: 'all', convenio: 'TODOS', risk: 'all' },
   activeTab: 'overview',
   forecastHistDays: 60,
   dailyWindow: 30,
@@ -185,6 +199,32 @@ const U = {
   },
   dateKey(d) { return `${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}`; },
   groupKey(arr,fn) { return arr.reduce((a,d)=>{ const k=fn(d); if(!a[k])a[k]=[]; a[k].push(d); return a; },{}); },
+  normRisk(rawLabel, rawCode) {
+    const lbl = (rawLabel === null || rawLabel === undefined ? '' : String(rawLabel)).trim();
+    if (lbl) {
+      const up = lbl.toUpperCase();
+      if (up.includes('VERMELH')) return 'Vermelho';
+      if (up.includes('LARANJ'))  return 'Laranja';
+      if (up.includes('AMAREL'))  return 'Amarelo';
+      if (up.includes('VERD'))    return 'Verde';
+      if (up.includes('AZUL'))    return 'Azul';
+      if (up.includes('BRANC'))   return 'Branco';
+      if (up.includes('NÃO CLASS') || up.includes('NAO CLASS')) return 'Não classificado';
+    }
+    const cod = rawCode === null || rawCode === undefined ? '' : String(rawCode).trim();
+    if (cod === '100') return 'Vermelho';
+    if (cod === '101') return 'Laranja';
+    if (cod === '102') return 'Amarelo';
+    if (cod === '103') return 'Verde';
+    if (cod === '104') return 'Azul';
+    if (cod === '1')   return 'Branco';
+    return 'Não classificado';
+  },
+  riskBadge(riskLevel) {
+    const lvl = this.normRisk(riskLevel, null);
+    const meta = CONFIG.MANCHESTER.META[lvl] || CONFIG.MANCHESTER.META['Não classificado'];
+    return `<span class="risk-badge ${meta.cls}"><span class="risk-badge-dot"></span>${lvl}</span>`;
+  },
 };
 
 // ================================================================
@@ -256,6 +296,8 @@ const Parser = {
     const iDMTD  = idx(['DIA_MED_TRIAGEM_ATE_MEDICO'], 19 + off);
     const iDMW   = idx(['DIA_MED_TOTAL_ATE_MEDICO', 'DIA_TEMPO_MED_FICHA_ATE_MEDICO'], 20 + off);
     const iDMS   = idx(['DIA_MED_PERMANENCIA_TOTAL'], 21 + off);
+    const iRiskL = idx(['CLASSIFICACAO_RISCO', 'RISCO', 'COR_RISCO', 'MANCHESTER'], -1);
+    const iRiskC = idx(['COD_CLASSIFICACAO_RISCO', 'COD_CLASSIFICAOCAO_RISCO', 'CLASSIFICACAO_RISCO_CODIGO'], -1);
 
     return all.slice(1).map(r => {
       if (!r || r.length < 8 || !r[iDate]?.trim()) return null;
@@ -272,6 +314,7 @@ const Parser = {
         .replace(/.*vas.o.*/i, 'Evasão')
         .replace(/.*ransfer.ncia.*/i, 'Transferência')
         .replace(/.*nterna..o.*/i, 'Internado') : null;
+      const riskLevel = U.normRisk(iRiskL !== -1 ? r[iRiskL] : null, iRiskC !== -1 ? r[iRiskC] : null);
       return {
         id:                r[iId]?.trim()   || 'NÃO INFORMADO',
         tipoConvenio,
@@ -281,6 +324,7 @@ const Parser = {
         weekOfMonth:       +r[iWeek] || null,
         specialty:         r[iSpec]?.trim() || 'NÃO INFORMADO',
         destination,
+        riskLevel,
         entryHour:         U.parseHour(r[iEnt]),
         entryTime:         U.parseTime(r[iEnt]),
         exitHour:          U.parseHour(r[iExit]),
@@ -399,6 +443,39 @@ const KPI = {
       internRate: st.count ? +(st.intern / st.count * 100).toFixed(1) : 0,
     })).sort((a, b) => b.count - a.count);
 
+    // Manchester risk stats
+    const riskBuckets = {};
+    CONFIG.MANCHESTER.ALL.forEach(r => {
+      riskBuckets[r] = { count: 0, docWaits: [], totalWaits: [], validMetaCount: 0, inMetaCount: 0 };
+    });
+    data.forEach(d => {
+      const r = U.normRisk(d.riskLevel, null);
+      const b = riskBuckets[r] || riskBuckets['Não classificado'];
+      const meta = CONFIG.MANCHESTER.META[r] || CONFIG.MANCHESTER.META['Não classificado'];
+      b.count++;
+      if (d.triageToDocWait !== null && d.triageToDocWait >= 0) b.docWaits.push(d.triageToDocWait);
+      if (d.waitTime !== null && d.waitTime >= 0) b.totalWaits.push(d.waitTime);
+      const checkVal = (d.triageToDocWait !== null && d.triageToDocWait >= 0) ? d.triageToDocWait : d.waitTime;
+      if (checkVal !== null && checkVal >= 0) {
+        b.validMetaCount++;
+        if (checkVal <= meta.targetMin) b.inMetaCount++;
+      }
+    });
+    const riskStats = CONFIG.MANCHESTER.ALL.map(risk => {
+      const b = riskBuckets[risk];
+      const meta = CONFIG.MANCHESTER.META[risk];
+      return {
+        risk,
+        meta,
+        count: b.count,
+        pct: data.length ? +(b.count / data.length * 100).toFixed(1) : 0,
+        avgTriageToDoc: b.docWaits.length ? +U.avg(b.docWaits).toFixed(1) : null,
+        avgWait: b.totalWaits.length ? +U.avg(b.totalWaits).toFixed(1) : null,
+        adhPct: b.validMetaCount ? Math.round((b.inMetaCount / b.validMetaCount) * 100) : null,
+      };
+    });
+    const hasRiskData = riskStats.some(r => r.risk !== 'Não classificado' && r.count > 0);
+
     return {
       total:data.length, validWait:ww.length,
       avgWait:+avgWait.toFixed(1), avgStay:+avgStay.toFixed(1),
@@ -412,7 +489,7 @@ const KPI = {
       avgDaily:Math.round(data.length/(days.length||1)),
       totalDays:days.length,
       peakHour: peakEntry?+peakEntry[0]:null, peakVol: peakEntry?+peakEntry[1]:0,
-      monthStats, specialtyStats, convenioStats, bestMonth:best, worstMonth:worst,
+      monthStats, specialtyStats, convenioStats, riskStats, hasRiskData, bestMonth:best, worstMonth:worst,
       destinationStats, internRate, evasionRate, homeRate, deathRate,
     };
   },
@@ -3048,7 +3125,37 @@ const PrintEngine = {
     if (State.filters.month && State.filters.month !== 'all') {
       parts.push(CONFIG.MONTHS[+State.filters.month - 1] || '');
     }
+    if (State.filters.risk && State.filters.risk !== 'all') {
+      parts.push(`Risco: ${State.filters.risk}`);
+    }
     return parts.filter(Boolean).join(' · ');
+  },
+
+  buildManchesterTable(kpis) {
+    if (!kpis.hasRiskData) return '';
+    const rows = (kpis.riskStats || []).filter(r => !r.meta.aux || r.count > 0).map(r => `<tr>
+      <td><strong>${r.risk}</strong> <span style="color:#64748B;font-size:10px;">(${r.meta.priority})</span></td>
+      <td>${r.meta.slaLabel}</td>
+      <td class="num">${r.count.toLocaleString('pt-BR')}</td>
+      <td class="num"><strong>${r.pct}%</strong></td>
+      <td class="num">${r.avgTriageToDoc !== null ? U.fmtMin(r.avgTriageToDoc) : '—'}</td>
+      <td class="num">${r.avgWait !== null ? U.fmtMin(r.avgWait) : '—'}</td>
+      <td class="num">${r.adhPct !== null ? r.adhPct + '%' : '—'}</td>
+    </tr>`).join('');
+    return `<table class="data-table">
+      <thead>
+        <tr>
+          <th>Classificação</th>
+          <th>Meta Clínica</th>
+          <th class="num">Atendimentos</th>
+          <th class="num">%</th>
+          <th class="num">Triagem &rarr; Méd.</th>
+          <th class="num">Ficha &rarr; Méd.</th>
+          <th class="num">Aderência</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
   },
 
   buildDestinationTable(kpis) {
@@ -3461,6 +3568,7 @@ const PrintEngine = {
         const seasonText = document.getElementById('capacitySeasonFactor')?.options[document.getElementById('capacitySeasonFactor')?.selectedIndex]?.text || 'Cenário: Normal (1.0x)';
 
         const scorecardHTML = this.buildScorecardTable(kpis, currentData);
+        const manchesterTableHTML = this.buildManchesterTable(kpis);
         const destinationTableHTML = this.buildDestinationTable(kpis);
         const convenioTableHTML = this.buildConvenioTable(kpis);
         const distributionTableHTML = this.buildDistributionTable(currentData);
@@ -4080,6 +4188,10 @@ const PrintEngine = {
       <h3>1. Evolução Mensal de Indicadores</h3>
       ${scorecardHTML}
     </div>
+    ${manchesterTableHTML ? `<div class="card">
+      <h3>2. Classificação de Risco — Protocolo de Manchester</h3>
+      ${manchesterTableHTML}
+    </div>` : ''}
   </section>
 
   <!-- ==================== SEÇÃO 2: FLUXO ASSISTENCIAL POR SETOR & DESFECHOS ==================== -->
@@ -4394,6 +4506,21 @@ const UI = {
       if (!cSel.value) cSel.value = 'TODOS';
     }
 
+    // Filtro de Classificação de Risco (sem códigos internos)
+    const rSel = document.getElementById('filterRisk');
+    if (rSel) {
+      const prevRisk = State.filters.risk || 'all';
+      rSel.innerHTML = '<option value="all">Todas as Classificações</option>';
+      CONFIG.MANCHESTER.ALL.forEach(risk => {
+        const o = document.createElement('option');
+        o.value = risk;
+        o.textContent = risk === 'Branco' ? 'Branco — Sem Avaliação' : risk;
+        rSel.appendChild(o);
+      });
+      rSel.value = prevRisk;
+      if (!rSel.value) rSel.value = 'all';
+    }
+
     // Filtro de Convênios local no Painel de Auditoria
     const aSel = document.getElementById('auditConvenioFilter');
     if (aSel) {
@@ -4624,6 +4751,35 @@ const AuditPanel = {
     const pagInfo = document.getElementById('auditPaginationInfo');
     const btnPrev = document.getElementById('btnAuditPrev');
     const btnNext = document.getElementById('btnAuditNext');
+    const chipsBar = document.getElementById('auditRiskChips');
+
+    if (chipsBar) {
+      const preData = State.preRiskFiltered || State.data || [];
+      const hasAnyRisk = preData.some(d => U.normRisk(d.riskLevel, null) !== 'Não classificado');
+      const curRisk = State.filters.risk || 'all';
+      if (!hasAnyRisk && curRisk === 'all') {
+        chipsBar.classList.add('hidden');
+        chipsBar.innerHTML = '';
+      } else {
+        const counts = {};
+        CONFIG.MANCHESTER.ALL.forEach(r => { counts[r] = 0; });
+        preData.forEach(d => {
+          const r = U.normRisk(d.riskLevel, null);
+          counts[r] = (counts[r] || 0) + 1;
+        });
+        chipsBar.classList.remove('hidden');
+        chipsBar.innerHTML = [
+          `<button type="button" class="audit-risk-chip ${curRisk === 'all' ? 'active' : ''}" onclick="RiskPanel.toggle('all')">Todos (${preData.length.toLocaleString('pt-BR')})</button>`,
+          ...CONFIG.MANCHESTER.ALL.map(r => {
+            const m = CONFIG.MANCHESTER.META[r];
+            return `<button type="button" class="audit-risk-chip ${curRisk === r ? 'active' : ''}" onclick="RiskPanel.toggle('${r}')">
+              <span class="rc-dot" style="background:${m.accent};width:8px;height:8px;"></span>
+              ${r === 'Branco' ? 'Branco — Sem Aval.' : r} (${(counts[r] || 0).toLocaleString('pt-BR')})
+            </button>`;
+          })
+        ].join('');
+      }
+    }
 
     if (!tbody) return;
 
@@ -4636,7 +4792,7 @@ const AuditPanel = {
     }
 
     if (total === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" style="padding: 24px; text-align: center; color: #64748B; font-size: 13px;">
+      tbody.innerHTML = `<tr><td colspan="7" style="padding: 24px; text-align: center; color: #64748B; font-size: 13px;">
         Nenhum registro encontrado para os filtros selecionados.
       </td></tr>`;
       if (pagInfo) pagInfo.textContent = 'Exibindo 0-0 de 0 registros';
@@ -4704,6 +4860,7 @@ const AuditPanel = {
             <span class="patient-spec">${d.specialty} &bull; <strong style="color:var(--oxford)">${convLabel}</strong></span>
           </div>
         </td>
+        <td>${U.riskBadge(d.riskLevel)}</td>
         <td style="font-family: monospace; font-size: 11px;">${formattedDate}</td>
         <td>${journeyHtml}</td>
         <td>
@@ -4739,6 +4896,18 @@ const AuditPanel = {
 
     // Set simple fields
     document.getElementById('auditPatientName').textContent = d.name || 'PACIENTE ANÔNIMO';
+    const riskName = U.normRisk(d.riskLevel, null);
+    const riskMeta = CONFIG.MANCHESTER.META[riskName] || CONFIG.MANCHESTER.META['Não classificado'];
+    const rBadgeEl = document.getElementById('auditPatientRiskBadge');
+    const rSlaEl   = document.getElementById('auditPatientRiskSla');
+    if (rBadgeEl) rBadgeEl.innerHTML = U.riskBadge(riskName);
+    if (rSlaEl) {
+      const refTime = d.triageToDocWait !== null && d.triageToDocWait >= 0 ? d.triageToDocWait : d.waitTime;
+      const slaStatus = refTime !== null && refTime >= 0
+        ? (refTime <= riskMeta.targetMin ? ' · Dentro da meta clínica' : ' · Acima da meta clínica')
+        : '';
+      rSlaEl.textContent = `${riskMeta.priority} (${riskMeta.slaLabel})${slaStatus}`;
+    }
     document.getElementById('auditPatientId').textContent = d.id || 'NÃO INFORMADO';
     document.getElementById('auditPatientSpecialty').textContent = d.specialty;
     document.getElementById('auditPatientDow').textContent = d.dow;
@@ -5045,7 +5214,7 @@ const AuditPanel = {
     }
     const headers = [
       'DATA', 'DIA_SEMANA', 'ATENDIMENTO', 'TIPO_CONVENIO', 'CONVENIO', 'PACIENTE',
-      'ESPECIALIDADE', 'DESTINO', 'HORA_ENTRADA', 'ESPERA_TRIAGEM', 'TRIAGEM_MEDICO',
+      'CLASSIFICACAO_RISCO', 'ESPECIALIDADE', 'DESTINO', 'HORA_ENTRADA', 'ESPERA_TRIAGEM', 'TRIAGEM_MEDICO',
       'ESPERA_TOTAL_MEDICO', 'SALA_VERMELHA', 'SOROTERAPIA', 'SUTURA', 'PERMANENCIA_TOTAL'
     ];
     const esc = v => {
@@ -5061,6 +5230,7 @@ const AuditPanel = {
         d.tipoConvenio || '',
         d.convenio || d.tipoConvenio || '',
         d.name || '',
+        d.riskLevel || 'Não classificado',
         d.specialty || '',
         d.destination || '',
         d.entryTime || (d.entryHour !== null ? `${String(d.entryHour).padStart(2, '0')}:00` : ''),
@@ -5138,6 +5308,148 @@ const ConvenioTable = {
 };
 
 // ================================================================
+// MANCHESTER RISK CLASSIFICATION PANEL
+// ================================================================
+const RiskPanel = {
+  toggle(risk) {
+    const target = !risk || risk === 'all' ? 'all' : risk;
+    State.filters.risk = (target !== 'all' && State.filters.risk === target) ? 'all' : target;
+    const rSel = document.getElementById('filterRisk');
+    if (rSel) rSel.value = State.filters.risk;
+    applyFilters();
+  },
+
+  jumpToAudit() {
+    UI.setTab('audit');
+    setTimeout(() => {
+      document.getElementById('auditCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  },
+
+  render(preRiskData, filteredData) {
+    const legacyEl  = document.getElementById('riskLegacyNotice');
+    const wrapEl    = document.getElementById('riskContentWrap');
+    const badgeEl   = document.getElementById('riskActiveBadge');
+    const resetBtn  = document.getElementById('btnResetRiskCard');
+    const jumpBtn   = document.getElementById('btnJumpRiskAudit');
+    const jumpCntEl = document.getElementById('riskJumpCount');
+    const barEl     = document.getElementById('riskStackedBar');
+    const barTotEl  = document.getElementById('riskBarTotal');
+    const gridEl    = document.getElementById('riskCardsGrid');
+    const auxRowEl  = document.getElementById('riskAuxRow');
+    const auxEl     = document.getElementById('riskAuxChips');
+
+    if (!wrapEl || !gridEl || !barEl) return;
+
+    const pre = preRiskData || [];
+    const cur = filteredData || pre;
+    const curRisk = State.filters.risk || 'all';
+    const preKpis = KPI.calc(pre);
+
+    if (badgeEl) {
+      badgeEl.innerHTML = curRisk === 'all'
+        ? '<span class="risk-badge rb-none">Todas as classificações</span>'
+        : U.riskBadge(curRisk);
+    }
+    resetBtn?.classList.toggle('hidden', curRisk === 'all');
+    jumpBtn?.classList.toggle('hidden', curRisk === 'all');
+    if (jumpCntEl) jumpCntEl.textContent = cur.length.toLocaleString('pt-BR');
+
+    if (!preKpis.hasRiskData) {
+      legacyEl?.classList.remove('hidden');
+      wrapEl.classList.add('hidden');
+      return;
+    }
+
+    legacyEl?.classList.add('hidden');
+    wrapEl.classList.remove('hidden');
+
+    if (barTotEl) {
+      barTotEl.textContent = `${pre.length.toLocaleString('pt-BR')} atendimentos no recorte`;
+    }
+
+    barEl.innerHTML = preKpis.riskStats.filter(s => s.count > 0).map(st => {
+      const isSel = curRisk === st.risk;
+      const isDim = curRisk !== 'all' && !isSel;
+      const pctLabel = st.pct >= 9 ? `${st.risk} ${Math.round(st.pct)}%` : `${Math.round(st.pct)}%`;
+      return `<button
+        type="button"
+        class="risk-seg ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}"
+        style="width:${Math.max(st.pct, 3).toFixed(2)}%;background:${st.meta.segBg};color:${st.meta.segText};"
+        title="${st.risk}: ${st.count.toLocaleString('pt-BR')} pacientes (${st.pct}%) — clique para filtrar"
+        onclick="RiskPanel.toggle('${st.risk}')"
+      >${st.pct >= 4.5 ? pctLabel : ''}</button>`;
+    }).join('');
+
+    const byName = {};
+    preKpis.riskStats.forEach(s => { byName[s.risk] = s; });
+
+    gridEl.innerHTML = CONFIG.MANCHESTER.MAIN.map(risk => {
+      const st = byName[risk];
+      const m = st.meta;
+      const isSel = curRisk === risk;
+      const isDim = curRisk !== 'all' && !isSel;
+      const adhCls = st.adhPct === null ? 'rb-none' : st.adhPct >= 80 ? 'rb-verde' : st.adhPct >= 50 ? 'rb-amarelo' : 'rb-vermelho';
+      return `<button
+        type="button"
+        class="risk-card-btn ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}"
+        style="--risk-accent:${m.accent};"
+        aria-pressed="${isSel ? 'true' : 'false'}"
+        onclick="RiskPanel.toggle('${risk}')"
+      >
+        <div class="rc-top">
+          <div>
+            <div class="rc-title-row">
+              <span class="rc-dot"></span>
+              <span class="rc-name">${risk}</span>
+            </div>
+            <div class="rc-sla">${m.priority} &bull; ${m.slaLabel}</div>
+          </div>
+        </div>
+        <div class="rc-metrics">
+          <span class="rc-vol">${st.count.toLocaleString('pt-BR')}</span>
+          <span class="rc-pct">${st.pct}%</span>
+        </div>
+        <div class="rc-wait-row">
+          <div>
+            <div class="rc-mini-lbl">Triagem &rarr; Méd.</div>
+            <div class="rc-mini-val">${st.avgTriageToDoc !== null ? U.fmtMin(st.avgTriageToDoc) : '—'}</div>
+          </div>
+          <div>
+            <div class="rc-mini-lbl">Ficha &rarr; Méd.</div>
+            <div class="rc-mini-val">${st.avgWait !== null ? U.fmtMin(st.avgWait) : '—'}</div>
+          </div>
+        </div>
+        <div class="rc-foot">
+          <span style="color:var(--text-3);">${isSel ? 'Filtro ativo (clique p/ limpar)' : 'Clique para filtrar'}</span>
+          <span class="risk-badge ${adhCls}">${st.adhPct !== null ? st.adhPct + '% meta' : '—'}</span>
+        </div>
+      </button>`;
+    }).join('');
+
+    const auxList = ['Branco', 'Não classificado'].filter(r => (byName[r]?.count || 0) > 0);
+    if (auxRowEl && auxEl) {
+      auxRowEl.classList.toggle('hidden', auxList.length === 0);
+      auxEl.innerHTML = auxList.map(r => {
+        const st = byName[r];
+        const isSel = curRisk === r;
+        const isDim = curRisk !== 'all' && !isSel;
+        const label = r === 'Branco' ? 'Branco — Sem Avaliação' : 'Não classificado';
+        return `<button
+          type="button"
+          class="aux-chip-btn ${isSel ? 'is-selected' : ''} ${isDim ? 'is-dimmed' : ''}"
+          onclick="RiskPanel.toggle('${r}')"
+        >
+          <span class="rc-dot" style="background:${st.meta.accent};width:8px;height:8px;"></span>
+          <span>${label}:</span>
+          <strong>${st.count.toLocaleString('pt-BR')}</strong> (${st.pct}%)
+        </button>`;
+      }).join('');
+    }
+  },
+};
+
+// ================================================================
 // RENDER DASHBOARD
 // ================================================================
 function render(data, baseData) {
@@ -5147,6 +5459,7 @@ function render(data, baseData) {
 
   UI.updateKPIs(kpis, baseKpis);
   OEE.update(kpis);
+  RiskPanel.render(State.preRiskFiltered || data, data);
   Report.generate(kpis, data);
 
   Charts.monthly(kpis, baseKpis);
@@ -5280,9 +5593,9 @@ const FlowPanel = {
 // ================================================================
 // FILTERS
 // ================================================================
-function applyFilters() {
+function getPreRiskFilteredData(data) {
   const { month, specialty, convenio } = State.filters;
-  State.filtered = State.data.filter(d => {
+  return (data || []).filter(d => {
     const m = (month === 'all' || d.month === +month);
     const s = (specialty === 'all' || d.specialty === specialty);
     let c = true;
@@ -5301,22 +5614,35 @@ function applyFilters() {
     }
     return m && s && c;
   });
+}
+
+function applyFilters() {
+  const { month, specialty, convenio, risk } = State.filters;
+  const preRisk = getPreRiskFilteredData(State.data);
+  State.preRiskFiltered = preRisk;
+  State.filtered = (risk && risk !== 'all')
+    ? preRisk.filter(d => U.normRisk(d.riskLevel, null) === risk)
+    : preRisk;
 
   // Highlight active filters & show reset button
   const cEl = document.getElementById('convenioFilter');
   const mEl = document.getElementById('filterMonth');
   const sEl = document.getElementById('filterSpecialty');
+  const rEl = document.getElementById('filterRisk');
   const hasConv = convenio && convenio !== 'TODOS';
   const hasMonth = month && month !== 'all';
   const hasSpec = specialty && specialty !== 'all';
+  const hasRisk = risk && risk !== 'all';
   cEl?.classList.toggle('filter-active', !!hasConv);
   mEl?.classList.toggle('filter-active', !!hasMonth);
   sEl?.classList.toggle('filter-active', !!hasSpec);
-  document.getElementById('btnResetFilters')?.classList.toggle('hidden', !(hasConv || hasMonth || hasSpec));
+  rEl?.classList.toggle('filter-active', !!hasRisk);
+  document.getElementById('btnResetFilters')?.classList.toggle('hidden', !(hasConv || hasMonth || hasSpec || hasRisk));
 
-  const recLabel = hasConv
-    ? (convenio.startsWith('OP:') ? convenio.slice(3) : (convenio === 'TIPO:SUS' ? 'SUS' : 'Convênios'))
-    : '';
+  const parts = [];
+  if (hasConv) parts.push(convenio.startsWith('OP:') ? convenio.slice(3) : (convenio === 'TIPO:SUS' ? 'SUS' : 'Convênios'));
+  if (hasRisk) parts.push(`Risco ${risk}`);
+  const recLabel = parts.join(' · ');
   UI.updatePeriod(State.filtered, recLabel);
 
   AuditPanel._dateFilter = null; // Clear day filter when global filters change
@@ -5330,13 +5656,15 @@ function applyFilters() {
 }
 
 function resetGlobalFilters() {
-  State.filters = { month: 'all', specialty: 'all', convenio: 'TODOS' };
+  State.filters = { month: 'all', specialty: 'all', convenio: 'TODOS', risk: 'all' };
   const cEl = document.getElementById('convenioFilter');
   const mEl = document.getElementById('filterMonth');
   const sEl = document.getElementById('filterSpecialty');
+  const rEl = document.getElementById('filterRisk');
   if (cEl) cEl.value = 'TODOS';
   if (mEl) mEl.value = 'all';
   if (sEl) sEl.value = 'all';
+  if (rEl) rEl.value = 'all';
   applyFilters();
 }
 
@@ -5381,11 +5709,14 @@ async function handleFile(file, isBase) {
       UI.toast(`✓ Ano base: ${data.length.toLocaleString('pt-BR')} atendimentos`,'info');
     } else {
       State.data=data;
+      State.preRiskFiltered=data;
       State.filtered=data;
       State.currentFilename=file.name;
-      State.filters={month:'all',specialty:'all',convenio:'TODOS'};
+      State.filters={month:'all',specialty:'all',convenio:'TODOS',risk:'all'};
       document.getElementById('filterMonth').value='all';
       document.getElementById('filterSpecialty').value='all';
+      const rSel=document.getElementById('filterRisk');
+      if(rSel) rSel.value='all';
       const cSel=document.getElementById('convenioFilter');
       if(cSel) cSel.value='TODOS';
       document.getElementById('currentLoadedLabel').textContent='✓';
@@ -5497,6 +5828,7 @@ function setup() {
   // Filters
   document.getElementById('filterMonth')?.addEventListener('change',e=>{ State.filters.month=e.target.value; applyFilters(); });
   document.getElementById('filterSpecialty')?.addEventListener('change',e=>{ State.filters.specialty=e.target.value; applyFilters(); });
+  document.getElementById('filterRisk')?.addEventListener('change',e=>{ State.filters.risk=e.target.value; applyFilters(); });
 
   // Goal Simulator events
   document.getElementById('btnSimulator')?.addEventListener('click', () => Simulator.open());
@@ -5535,8 +5867,10 @@ function setup() {
         localStorage.removeItem('baseFilename');
 
         State.data = null;
+        State.preRiskFiltered = null;
         State.filtered = null;
         State.baseData = null;
+        State.filters.risk = 'all';
         State.currentFilename = null;
         State.baseFilename = null;
         
@@ -5585,8 +5919,9 @@ async function loadSavedData() {
 
     if (res && res.current && res.current.length > 0) {
       // Reconstruct Date objects from serialized string
-      const data = res.current.map(d => ({ ...d, date: new Date(d.date) }));
+      const data = res.current.map(d => ({ ...d, date: new Date(d.date), riskLevel: U.normRisk(d.riskLevel, null) }));
       State.data = data;
+      State.preRiskFiltered = data;
       State.filtered = data;
       State.currentFilename = localStorage.getItem('currentFilename') || 'dados_salvos.csv';
       document.getElementById('currentLoadedLabel').textContent = '✓';
@@ -5595,7 +5930,7 @@ async function loadSavedData() {
       
       // Check for base data
       if (res.base && res.base.length > 0) {
-        const baseData = res.base.map(d => ({ ...d, date: new Date(d.date) }));
+        const baseData = res.base.map(d => ({ ...d, date: new Date(d.date), riskLevel: U.normRisk(d.riskLevel, null) }));
         State.baseData = baseData;
         State.baseFilename = localStorage.getItem('baseFilename') || 'ano_base.csv';
         document.getElementById('baseLoadedLabel').textContent = '✓';
