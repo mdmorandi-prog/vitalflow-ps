@@ -111,15 +111,16 @@
 
         <!-- Dropdown Base CSV + Limpar -->
         <div class="data-menu-wrap upload-group" id="dataMenuWrap">
-          <button id="btnDataMenu" class="btn-upload-header btn-upload-current" type="button"
-            aria-haspopup="menu" aria-expanded="false" title="Gerenciar bases CSV">
+          <button id="btnDataMenu" class="btn-upload-header btn-upload-current" type="button" aria-haspopup="menu"
+            aria-expanded="false" title="Gerenciar bases CSV">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span class="btn-txt">Base CSV</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" />
             </svg>
           </button>
           <div id="dataMenuDropdown" class="data-menu-dropdown hidden" role="menu" aria-labelledby="btnDataMenu">
@@ -132,7 +133,8 @@
               <span id="baseLoadedLabel" class="file-label"></span>
             </button>
             <div class="data-menu-sep"></div>
-            <button id="btnClearDB" class="data-menu-item data-menu-danger" role="menuitem" type="button" style="display: none;">
+            <button id="btnClearDB" class="data-menu-item data-menu-danger" role="menuitem" type="button"
+              style="display: none;">
               <span>Limpar Banco de Dados</span>
             </button>
           </div>
@@ -218,11 +220,16 @@
         <div class="workspace-bar">
           <div class="workspace-tabs-row">
             <nav class="view-tabs" role="tablist" aria-label="Navegação por áreas do painel">
-              <button type="button" role="tab" aria-selected="true" class="view-tab active" data-tab="overview">Visão Geral</button>
-              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="flow">Fluxo &amp; Setores</button>
-              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="demand">Demanda &amp; Escala</button>
-              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="convenios">Convênios</button>
-              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="audit">Auditoria</button>
+              <button type="button" role="tab" aria-selected="true" class="view-tab active" data-tab="overview">Visão
+                Geral</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="flow">Fluxo &amp;
+                Setores</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="demand">Demanda &amp;
+                Escala</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab"
+                data-tab="convenios">Convênios</button>
+              <button type="button" role="tab" aria-selected="false" class="view-tab"
+                data-tab="audit">Auditoria</button>
               <button type="button" role="tab" aria-selected="false" class="view-tab" data-tab="all">Ver Tudo</button>
             </nav>
             <div class="workspace-status">
@@ -232,7 +239,8 @@
           </div>
           <div class="unified-filter-bar">
             <span class="filter-bar-label">Filtros:</span>
-            <select id="convenioFilter" class="filter-select" aria-label="Filtrar por convênio" onchange="handleConvenioFilterChange()">
+            <select id="convenioFilter" class="filter-select" aria-label="Filtrar por convênio"
+              onchange="handleConvenioFilterChange()">
               <option value="TODOS">Todos os Convênios</option>
               <option value="SUS">Apenas SUS</option>
               <option value="CONVÊNIOS">Apenas Convênios/Particulares</option>
@@ -246,7 +254,8 @@
             <select id="filterRisk" class="filter-select" aria-label="Filtrar por classificação de risco">
               <option value="all">Todas as Classificações</option>
             </select>
-            <button id="btnResetFilters" type="button" class="btn-reset-filters hidden" title="Limpar todos os filtros">✕ Limpar filtros</button>
+            <button id="btnResetFilters" type="button" class="btn-reset-filters hidden"
+              title="Limpar todos os filtros">✕ Limpar filtros</button>
           </div>
         </div>
 
@@ -347,11 +356,14 @@
                   Classificação de Risco — Protocolo de Manchester
                   <span id="riskActiveBadge"></span>
                 </h3>
-                <p>Distribuição assistencial, espera triagem → médico e aderência à meta clínica — clique em uma cor para filtrar os pacientes</p>
+                <p>Distribuição assistencial, espera triagem → médico e aderência à meta clínica — clique em uma cor
+                  para filtrar os pacientes</p>
               </div>
               <div class="chart-header-actions">
-                <button id="btnResetRiskCard" type="button" class="btn-risk-reset hidden" onclick="RiskPanel.toggle('all')">Mostrar Todas</button>
-                <button id="btnJumpRiskAudit" type="button" class="btn-risk-audit-jump hidden" onclick="RiskPanel.jumpToAudit()">
+                <button id="btnResetRiskCard" type="button" class="btn-risk-reset hidden"
+                  onclick="RiskPanel.toggle('all')">Mostrar Todas</button>
+                <button id="btnJumpRiskAudit" type="button" class="btn-risk-audit-jump hidden"
+                  onclick="RiskPanel.jumpToAudit()">
                   Ver <span id="riskJumpCount">0</span> pacientes na Auditoria &rarr;
                 </button>
               </div>
@@ -359,7 +371,9 @@
 
             <div class="risk-card-body">
               <div id="riskLegacyNotice" class="risk-legacy-notice hidden">
-                <strong>Classificação de Risco ainda não recebida nesta base:</strong> importe o CSV atualizado com a coluna <code>CLASSIFICACAO_RISCO</code> para habilitar a segmentação interativa pelas cores do Protocolo de Manchester.
+                <strong>Classificação de Risco ainda não recebida nesta base:</strong> importe o CSV atualizado com a
+                coluna <code>CLASSIFICACAO_RISCO</code> para habilitar a segmentação interativa pelas cores do Protocolo
+                de Manchester.
               </div>
 
               <div id="riskContentWrap" style="display:flex;flex-direction:column;gap:14px;">
@@ -368,7 +382,8 @@
                     <span>Distribuição Proporcional por Prioridade Clínica</span>
                     <span id="riskBarTotal">—</span>
                   </div>
-                  <div class="risk-stacked-bar" id="riskStackedBar" role="group" aria-label="Barra proporcional de classificação de risco"></div>
+                  <div class="risk-stacked-bar" id="riskStackedBar" role="group"
+                    aria-label="Barra proporcional de classificação de risco"></div>
                 </div>
 
                 <div class="risk-cards-grid" id="riskCardsGrid"></div>
@@ -700,8 +715,10 @@
               </div>
               <div class="chart-header-actions">
                 <div class="chart-seg-group" role="group" aria-label="Janela histórica da projeção">
-                  <button class="chart-seg-btn" type="button" data-fc-hist="30" onclick="Charts.setForecastHistory(30)">Histórico 30d</button>
-                  <button class="chart-seg-btn active" type="button" data-fc-hist="60" onclick="Charts.setForecastHistory(60)">Histórico 60d</button>
+                  <button class="chart-seg-btn" type="button" data-fc-hist="30"
+                    onclick="Charts.setForecastHistory(30)">Histórico 30d</button>
+                  <button class="chart-seg-btn active" type="button" data-fc-hist="60"
+                    onclick="Charts.setForecastHistory(60)">Histórico 60d</button>
                 </div>
               </div>
             </div>
@@ -754,17 +771,22 @@
               <div class="chart-header-actions">
                 <div class="dl-inline-stats" id="dailyHeaderStats"></div>
                 <div class="chart-seg-group" role="group" aria-label="Janela de exibição da série diária">
-                  <button class="chart-seg-btn active" type="button" data-dl-win="30" onclick="Charts.setDailyWindow(30)">30 dias</button>
-                  <button class="chart-seg-btn" type="button" data-dl-win="90" onclick="Charts.setDailyWindow(90)">90 dias</button>
-                  <button class="chart-seg-btn" type="button" data-dl-win="weekly" onclick="Charts.setDailyWindow('weekly')">Semanal</button>
+                  <button class="chart-seg-btn active" type="button" data-dl-win="30"
+                    onclick="Charts.setDailyWindow(30)">30 dias</button>
+                  <button class="chart-seg-btn" type="button" data-dl-win="90" onclick="Charts.setDailyWindow(90)">90
+                    dias</button>
+                  <button class="chart-seg-btn" type="button" data-dl-win="weekly"
+                    onclick="Charts.setDailyWindow('weekly')">Semanal</button>
                 </div>
               </div>
             </div>
 
             <div class="chart-legend-strip">
               <div class="cls-items">
-                <span class="cls-item"><span class="cls-line" style="background:#0F2942;height:3px"></span> Média Móvel 7 Dias</span>
-                <span class="cls-item"><span class="cls-line" style="background:rgba(59,110,140,0.55)"></span> Registro Diário</span>
+                <span class="cls-item"><span class="cls-line" style="background:#0F2942;height:3px"></span> Média Móvel
+                  7 Dias</span>
+                <span class="cls-item"><span class="cls-line" style="background:rgba(59,110,140,0.55)"></span> Registro
+                  Diário</span>
                 <span class="cls-item"><span class="cls-target"></span> Meta ANAHP (30 min)</span>
                 <span class="cls-item"><span class="cls-anomaly"></span> Desvio Atípico (&gt; 2σ)</span>
                 <span class="cls-item"><span class="cls-bar"></span> Volume Diário</span>
@@ -910,7 +932,8 @@
                   <button id="btnAuditEvasion" class="audit-filter-btn audit-filter-danger">Evasão</button>
                 </div>
 
-                <button id="btnExportAuditCSV" class="audit-filter-btn" title="Exportar lista filtrada para Excel (CSV)">
+                <button id="btnExportAuditCSV" class="audit-filter-btn"
+                  title="Exportar lista filtrada para Excel (CSV)">
                   Exportar CSV
                 </button>
 
@@ -931,7 +954,8 @@
               </div>
             </div>
 
-            <div class="audit-risk-bar hidden" id="auditRiskChips" role="group" aria-label="Filtrar auditoria por classificação de risco"></div>
+            <div class="audit-risk-bar hidden" id="auditRiskChips" role="group"
+              aria-label="Filtrar auditoria por classificação de risco"></div>
 
             <div class="table-container" style="max-height: none; overflow-x: auto;">
               <table class="data-table" id="auditTable">
@@ -982,7 +1006,8 @@
   </div><!-- /appPage -->
 
   <!-- SIMULATOR MODAL -->
-  <div id="simulatorModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Simulador de Metas Operacionais">
+  <div id="simulatorModal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+    aria-label="Simulador de Metas Operacionais">
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title">
@@ -1058,7 +1083,8 @@
   </div>
 
   <!-- AUDIT DETAIL MODAL -->
-  <div id="auditDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Ficha de Auditoria Operacional">
+  <div id="auditDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+    aria-label="Ficha de Auditoria Operacional">
     <div class="modal-card" style="max-width: 660px;">
       <div class="modal-header">
         <div class="modal-title">
@@ -1072,7 +1098,8 @@
           </svg>
           Ficha de Auditoria Operacional
         </div>
-        <button class="modal-close" id="btnCloseAuditDetail" type="button" aria-label="Fechar janela" onclick="AuditPanel.closeModal()">
+        <button class="modal-close" id="btnCloseAuditDetail" type="button" aria-label="Fechar janela"
+          onclick="AuditPanel.closeModal()">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" />
@@ -1148,7 +1175,8 @@
   </div>
 
   <!-- DAY DETAIL MODAL -->
-  <div id="dayDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Detalhamento do período">
+  <div id="dayDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+    aria-label="Detalhamento do período">
     <div class="modal-card ddm-card">
       <div class="modal-header">
         <div class="modal-title">
@@ -1169,11 +1197,13 @@
     </div>
   </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-<script src="app.js?v=20"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="app.js?v=20"></script>
 </body>
 
 </html>
